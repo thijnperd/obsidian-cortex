@@ -53,23 +53,43 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
   return (
     <aside className="customize-drawer" aria-label="Customize workspace">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '12px 16px',
+          borderBottom: '1px solid var(--glass-border)',
+        }}
+      >
         <span style={{ fontWeight: 600, fontSize: 13.5 }}>Customize</span>
         <button
           type="button"
+          className="btn-icon"
+          style={{ width: 26, height: 26 }}
           onClick={onClose}
-          style={{ background: 'none', border: 'none', color: '#A1A1AA', cursor: 'pointer', padding: 2 }}
-          aria-label="Close drawer"
+          aria-label="Close customize drawer"
         >
-          <X size={16} />
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
 
-      <div style={{ display: 'flex', gap: 4, padding: '10px 14px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <div
+        role="tablist"
+        aria-label="Customize sections"
+        style={{
+          display: 'flex',
+          gap: 4,
+          padding: '10px 14px',
+          borderBottom: '1px solid var(--glass-border)',
+        }}
+      >
         {(['view', 'notes', 'ai', 'general'] as DrawerTab[]).map((t) => (
           <button
             key={t}
             type="button"
+            role="tab"
+            aria-selected={tab === t}
             className={`pill-tab ${tab === t ? 'is-active' : ''}`}
             style={{ textTransform: 'capitalize', flex: 1 }}
             onClick={() => setTab(t)}
@@ -83,36 +103,38 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
         {tab === 'view' && (
           <>
             <div>
-              <div style={{ fontSize: 11, fontWeight: 600, color: '#71717A', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
-                10 Universe Shape Modes
+              <div className="sidebar-section-label" style={{ padding: '0 0 8px' }}>
+                Universe Shape Modes
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 {SHAPE_MODES.map((m) => {
                   const active = settings.universe.shapeMode === m.id;
                   return (
                     <button
                       key={m.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => updateUniverse({ shapeMode: m.id })}
                       style={{
-                        padding: '8px 10px',
-                        borderRadius: 10,
-                        border: active ? '1px solid #FFFFFF' : '1px solid rgba(255,255,255,0.08)',
+                        padding: '9px 10px',
+                        borderRadius: 'var(--radius-md)',
+                        border: active ? '1px solid #FFFFFF' : '1px solid var(--glass-border)',
                         background: active ? '#FFFFFF' : 'rgba(255,255,255,0.03)',
-                        color: active ? '#09090B' : '#F4F4F5',
+                        color: active ? '#09090B' : 'var(--text-primary)',
                         textAlign: 'left',
                         cursor: 'pointer',
+                        transition: 'background 140ms ease, border-color 140ms ease, scale 120ms ease',
                       }}
                     >
-                      <div style={{ fontSize: 12, fontWeight: 600 }}>{m.label}</div>
-                      <div style={{ fontSize: 10, opacity: active ? 0.72 : 0.6 }}>{m.subtitle}</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 600 }}>{m.label}</div>
+                      <div style={{ fontSize: 10.5, opacity: active ? 0.72 : 0.65 }}>{m.subtitle}</div>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <SliderRow
                 label="Movements"
                 value={settings.universe.movements}
@@ -167,13 +189,13 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
         {tab === 'notes' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="glass-card" style={{ padding: 12 }}>
-              <div style={{ fontSize: 11, color: '#71717A', textTransform: 'uppercase' }}>Active Vault</div>
-              <div style={{ fontWeight: 600, marginTop: 4 }}>{snapshot?.vaultName ?? 'None'}</div>
-              <div className="mono" style={{ fontSize: 10.5, color: '#A1A1AA', marginTop: 4, wordBreak: 'break-all' }}>
+            <div className="glass-card" style={{ padding: 14 }}>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>Active Vault</div>
+              <div style={{ fontWeight: 600, fontSize: 14, marginTop: 4 }}>{snapshot?.vaultName ?? 'None'}</div>
+              <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, wordBreak: 'break-all' }}>
                 {snapshot?.vaultPath ?? ''}
               </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                 <button type="button" className="btn-pill-white" style={{ flex: 1 }} onClick={onOpenVaultDialog}>
                   Switch Vault…
                 </button>
@@ -183,15 +205,15 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
               </div>
             </div>
 
-            <div className="glass-card" style={{ padding: 12 }}>
+            <div className="glass-card" style={{ padding: 14 }}>
               <div style={{ fontWeight: 600, fontSize: 12.5 }}>SQLite FTS5 + Vector Index</div>
-              <div style={{ fontSize: 11.5, color: '#A1A1AA', marginTop: 4 }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
                 sqlite-vec extension: {snapshot?.hasSqliteVec ? 'Active (vec0)' : 'Float32 Cosine Fallback'}
               </div>
               <button
                 type="button"
                 className="btn-glass"
-                style={{ marginTop: 10, width: '100%' }}
+                style={{ marginTop: 12, width: '100%' }}
                 onClick={() => {
                   setReindexMsg('Indexing embeddings…');
                   void window.cortex.search.reindexEmbeddings().then((r) => setReindexMsg(r.message));
@@ -200,7 +222,7 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
                 Build Vector Embeddings (Optional Ollama)
               </button>
               {reindexMsg && (
-                <div className="mono" style={{ fontSize: 11, color: '#A1A1AA', marginTop: 6 }}>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 8 }}>
                   {reindexMsg}
                 </div>
               )}
@@ -210,9 +232,12 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
         {tab === 'ai' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <label style={{ fontSize: 11.5, fontWeight: 600 }}>AI Provider</label>
+            <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label htmlFor="ai-provider-select" style={{ fontSize: 12, fontWeight: 600 }}>
+                AI Provider
+              </label>
               <select
+                id="ai-provider-select"
                 className="input-dark"
                 value={settings.aiProvider}
                 onChange={(e) => void onUpdateSettings({ aiProvider: e.target.value as AIProviderMode })}
@@ -224,8 +249,11 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
                 <option value="openrouter">OpenRouter (Optional BYOK)</option>
               </select>
 
-              <label style={{ fontSize: 11.5, fontWeight: 600, marginTop: 4 }}>Model</label>
+              <label htmlFor="ai-model-input" style={{ fontSize: 12, fontWeight: 600, marginTop: 4 }}>
+                Model
+              </label>
               <input
+                id="ai-model-input"
                 className="input-dark"
                 value={settings.aiModel}
                 onChange={(e) => void onUpdateSettings({ aiModel: e.target.value })}
@@ -233,8 +261,11 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
               {settings.aiProvider === 'ollama' && (
                 <>
-                  <label style={{ fontSize: 11.5, fontWeight: 600 }}>Ollama Endpoint</label>
+                  <label htmlFor="ollama-url-input" style={{ fontSize: 12, fontWeight: 600 }}>
+                    Ollama Endpoint
+                  </label>
                   <input
+                    id="ollama-url-input"
                     className="input-dark"
                     value={settings.ollamaUrl}
                     onChange={(e) => void onUpdateSettings({ ollamaUrl: e.target.value })}
@@ -244,8 +275,11 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
               {settings.aiProvider === 'anthropic' && (
                 <>
-                  <label style={{ fontSize: 11.5, fontWeight: 600 }}>Anthropic API Key</label>
+                  <label htmlFor="anthropic-key-input" style={{ fontSize: 12, fontWeight: 600 }}>
+                    Anthropic API Key
+                  </label>
                   <input
+                    id="anthropic-key-input"
                     type="password"
                     className="input-dark"
                     value={settings.anthropicKey}
@@ -257,8 +291,11 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
               {settings.aiProvider === 'openai' && (
                 <>
-                  <label style={{ fontSize: 11.5, fontWeight: 600 }}>OpenAI API Key</label>
+                  <label htmlFor="openai-key-input" style={{ fontSize: 12, fontWeight: 600 }}>
+                    OpenAI API Key
+                  </label>
                   <input
+                    id="openai-key-input"
                     type="password"
                     className="input-dark"
                     value={settings.openaiKey}
@@ -270,8 +307,11 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
               {settings.aiProvider === 'openrouter' && (
                 <>
-                  <label style={{ fontSize: 11.5, fontWeight: 600 }}>OpenRouter API Key</label>
+                  <label htmlFor="openrouter-key-input" style={{ fontSize: 12, fontWeight: 600 }}>
+                    OpenRouter API Key
+                  </label>
                   <input
+                    id="openrouter-key-input"
                     type="password"
                     className="input-dark"
                     value={settings.openrouterKey}
@@ -288,16 +328,34 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
 
         {tab === 'general' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 12.5 }}>Windows Global Hotkey</div>
-              <div style={{ fontSize: 11.5, color: '#A1A1AA' }}>
-                Press <span className="kbd-chip">Ctrl+Shift+Space</span> from any Windows app to focus Astrocortex and start voice capture.
+            <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 12.5 }}>Keyboard Shortcuts</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>Global Voice Capture</span>
+                  <span className="kbd-chip">Ctrl+Shift+Space</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>Search &amp; Commands</span>
+                  <span className="kbd-chip">Ctrl+K</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>Toggle Sidebar</span>
+                  <span className="kbd-chip">Ctrl+B</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>Switch Views</span>
+                  <span className="kbd-chip">Alt+1…9</span>
+                </div>
               </div>
             </div>
 
-            <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 12.5 }}>Open-Meteo Weather Location</div>
+            <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label htmlFor="weather-city-input" style={{ fontWeight: 600, fontSize: 12.5 }}>
+                Open-Meteo Weather Location
+              </label>
               <input
+                id="weather-city-input"
                 className="input-dark"
                 value={settings.weatherCity}
                 onChange={(e) => void onUpdateSettings({ weatherCity: e.target.value })}
@@ -307,6 +365,7 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
                 <input
                   type="number"
                   step="0.01"
+                  aria-label="Latitude"
                   className="input-dark"
                   value={settings.weatherLat}
                   onChange={(e) => void onUpdateSettings({ weatherLat: Number(e.target.value) })}
@@ -315,6 +374,7 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
                 <input
                   type="number"
                   step="0.01"
+                  aria-label="Longitude"
                   className="input-dark"
                   value={settings.weatherLon}
                   onChange={(e) => void onUpdateSettings({ weatherLon: Number(e.target.value) })}
@@ -323,9 +383,12 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
               </div>
             </div>
 
-            <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ fontWeight: 600, fontSize: 12.5 }}>CalDAV / .ics Feed URL</div>
+            <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label htmlFor="caldav-url-input" style={{ fontWeight: 600, fontSize: 12.5 }}>
+                CalDAV / .ics Feed URL
+              </label>
               <input
+                id="caldav-url-input"
                 className="input-dark"
                 value={settings.caldavUrl}
                 onChange={(e) => void onUpdateSettings({ caldavUrl: e.target.value })}
@@ -346,20 +409,24 @@ const SliderRow: React.FC<{
   max: number;
   step: number;
   onChange: (val: number) => void;
-}> = ({ label, value, min, max, step, onChange }) => (
-  <div>
-    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-      <span style={{ color: '#D4D4D8' }}>{label}</span>
-      <span className="mono" style={{ color: '#71717A', fontSize: 11 }}>{value.toFixed(2)}</span>
+}> = ({ label, value, min, max, step, onChange }) => {
+  const id = `slider-${label.toLowerCase().replace(/\s+/g, '-')}`;
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, marginBottom: 4 }}>
+        <label htmlFor={id} style={{ color: 'var(--text-secondary)' }}>{label}</label>
+        <span className="badge-mono" style={{ padding: '1px 7px', fontSize: 10.5 }}>{value.toFixed(2)}</span>
+      </div>
+      <input
+        id={id}
+        type="range"
+        className="slider-dark"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+      />
     </div>
-    <input
-      type="range"
-      className="slider-dark"
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onChange={(e) => onChange(parseFloat(e.target.value))}
-    />
-  </div>
-);
+  );
+};

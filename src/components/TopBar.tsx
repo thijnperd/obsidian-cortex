@@ -1,5 +1,5 @@
 import React from 'react';
-import { FolderOpen, RefreshCw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { FolderOpen, PanelLeft, RefreshCw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import type { PrimaryView, UniverseShapeMode } from '../types/ipc';
 
 interface TopBarProps {
@@ -10,6 +10,8 @@ interface TopBarProps {
   onClearFolder: () => void;
   filteredCount: number;
   isRecording: boolean;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
   onToggleRecord: () => void;
   onOpenVault: () => void;
   onSeedDemo: () => void;
@@ -24,6 +26,18 @@ const QUICK_SHAPES: Array<{ id: UniverseShapeMode; label: string }> = [
   { id: 'mountains', label: 'Mountains' },
 ];
 
+const VIEW_LABELS: Record<PrimaryView, string> = {
+  universe: 'Universe',
+  brain: 'Brain',
+  notes: 'Notes',
+  ai: 'AI Hub',
+  mail: 'Mail',
+  calendar: 'Calendar',
+  today: 'Today',
+  inbox: 'Inbox',
+  ask: 'Ask',
+};
+
 export const TopBar: React.FC<TopBarProps> = ({
   activeView,
   shapeMode,
@@ -32,6 +46,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onClearFolder,
   filteredCount,
   isRecording,
+  sidebarCollapsed,
+  onToggleSidebar,
   onToggleRecord,
   onOpenVault,
   onSeedDemo,
@@ -40,25 +56,54 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="astro-topbar">
       <div className="astro-topbar-group">
-        <span className="badge-mono" style={{ textTransform: 'capitalize' }}>
-          {activeView}
-        </span>
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={onToggleSidebar}
+          aria-label={sidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
+          aria-expanded={!sidebarCollapsed}
+          title="Toggle sidebar (Ctrl+B)"
+        >
+          <PanelLeft size={14} aria-hidden="true" />
+        </button>
+
+        <span className="badge-mono">{VIEW_LABELS[activeView]}</span>
+
         {selectedFolder && (
-          <button type="button" className="btn-glass" style={{ padding: '3px 10px', fontSize: 11.5 }} onClick={onClearFolder}>
+          <button
+            type="button"
+            className="btn-glass"
+            style={{ padding: '4px 10px', fontSize: 11.5 }}
+            onClick={onClearFolder}
+            aria-label={`Clear folder filter ${selectedFolder}`}
+          >
             <span>{selectedFolder}</span>
-            <span className="mono" style={{ color: '#71717A' }}>×</span>
+            <span className="mono" style={{ color: 'var(--text-muted)' }}>×</span>
           </button>
         )}
       </div>
 
       <div className="astro-topbar-group">
         {activeView === 'universe' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(255,255,255,0.03)', padding: 3, borderRadius: 999, border: '1px solid rgba(255,255,255,0.07)' }}>
+          <div
+            role="group"
+            aria-label="Quick universe formations"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 3,
+              background: 'rgba(255,255,255,0.03)',
+              padding: 3,
+              borderRadius: 999,
+              border: '1px solid var(--glass-border)',
+            }}
+          >
             {QUICK_SHAPES.map((s) => (
               <button
                 key={s.id}
                 type="button"
                 className={`pill-tab ${shapeMode === s.id ? 'is-active' : ''}`}
+                aria-pressed={shapeMode === s.id}
                 onClick={() => onChangeShapeMode(s.id)}
               >
                 {s.label}
@@ -75,24 +120,43 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="astro-topbar-group">
-        <button type="button" className="btn-glass" style={{ padding: '5px 10px' }} onClick={onOpenVault} title="Open Obsidian Vault Folder">
-          <FolderOpen size={13} />
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={onOpenVault}
+          title="Open Obsidian Vault Folder"
+          aria-label="Open Obsidian Vault Folder"
+        >
+          <FolderOpen size={14} aria-hidden="true" />
         </button>
-        <button type="button" className="btn-glass" style={{ padding: '5px 10px' }} onClick={onSeedDemo} title="Load / Refresh Demo Vault">
-          <RefreshCw size={13} />
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={onSeedDemo}
+          title="Refresh Demo Vault"
+          aria-label="Refresh Demo Vault"
+        >
+          <RefreshCw size={14} aria-hidden="true" />
         </button>
-        <button type="button" className="btn-glass" style={{ padding: '5px 10px' }} onClick={onToggleCustomize} title="Customize">
-          <SlidersHorizontal size={13} />
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={onToggleCustomize}
+          title="Customize Workspace"
+          aria-label="Customize Workspace"
+        >
+          <SlidersHorizontal size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
           className="btn-pill-white"
           onClick={onToggleRecord}
+          aria-pressed={isRecording}
           title="Voice Capture (Ctrl+Shift+Space)"
         >
-          <span className={`record-dot ${isRecording ? 'is-live' : ''}`} />
+          <span className={`record-dot ${isRecording ? 'is-live' : ''}`} aria-hidden="true" />
           <span>{isRecording ? 'Listening…' : 'Record'}</span>
-          <Sparkles size={12} />
+          <Sparkles size={12} aria-hidden="true" />
         </button>
       </div>
     </header>

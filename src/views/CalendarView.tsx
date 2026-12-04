@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar as CalIcon, ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { CalendarEventItem } from '../types/ipc';
 
@@ -16,7 +16,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
   const [modalOpen, setModalOpen] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
-  // Modal fields
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const pressedOutsideRef = useRef(false);
+
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [startTime, setStartTime] = useState('09:00');
@@ -28,11 +31,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
     void window.cortex.calendar.listEvents().then(setEvents);
   }, []);
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (modalOpen) {
+      if (!dialog.open) dialog.showModal();
+      requestAnimationFrame(() => titleInputRef.current?.focus());
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [modalOpen]);
+
   const monthGrid = useMemo(() => {
     const year = cursorDate.getFullYear();
     const month = cursorDate.getMonth();
     const first = new Date(year, month, 1);
-    const startOffset = (first.getDay() + 6) % 7; // Monday start
+    const startOffset = (first.getDay() + 6) % 7;
     const gridStart = new Date(year, month, 1 - startOffset);
 
     if (viewMode === 'week') {
@@ -77,6 +91,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
   const comingUp = events.filter((e) => e.date >= todayIso).slice(0, 6);
 
   const openNewEventModal = (defaultDate = selectedDate) => {
+    setSelectedDate(defaultDate);
     setDate(defaultDate);
     setTitle('');
     setStartTime('10:00');
@@ -102,47 +117,53 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
     setModalOpen(false);
   };
 
+  const isOutsideDialog = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
+  };
+
   return (
-    <div style={{ height: '100%', display: 'grid', gridTemplateColumns: '1fr 310px', overflow: 'hidden' }}>
+    <div style={{ height: '100%', display: 'grid', gridTemplateColumns: '1fr 312px', overflow: 'hidden' }}>
       {/* Main Calendar Grid */}
       <div style={{ display: 'flex', flexDirection: 'column', padding: '18px 22px', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <CalIcon size={18} style={{ color: '#38BDF8' }} />
+            <CalIcon size={18} style={{ color: 'var(--accent-sky)' }} aria-hidden="true" />
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>
               {cursorDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
             </h1>
             <div style={{ display: 'flex', gap: 4 }}>
               <button
                 type="button"
-                className="btn-glass"
-                style={{ padding: '4px 8px' }}
-                onClick={() =>
-                  setCursorDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))
-                }
+                className="btn-icon"
+                aria-label="Previous month"
+                onClick={() => setCursorDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))}
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={14} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className="btn-glass"
-                style={{ padding: '4px 8px' }}
-                onClick={() =>
-                  setCursorDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))
-                }
+                className="btn-icon"
+                aria-label="Next month"
+                onClick={() => setCursorDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))}
               >
-                <ChevronRight size={14} />
+                <ChevronRight size={14} aria-hidden="true" />
               </button>
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.04)', padding: 2, borderRadius: 999 }}>
+            <div
+              role="group"
+              aria-label="Calendar layout"
+              style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.04)', padding: 2, borderRadius: 999 }}
+            >
               {(['month', 'week'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   className={`pill-tab ${viewMode === m ? 'is-active' : ''}`}
+                  aria-pressed={viewMode === m}
                   style={{ textTransform: 'capitalize', padding: '4px 11px', fontSize: 11.5 }}
                   onClick={() => setViewMode(m)}
                 >
@@ -161,49 +182,50 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
                 setSyncMessage(`Imported ${res.imported} events`);
               }}
             >
-              <Upload size={12} />
+              <Upload size={12} aria-hidden="true" />
               <span>.ics</span>
             </button>
             <button
               type="button"
-              className="btn-glass"
+              className="btn-icon"
               title="Export .ics"
+              aria-label="Export calendar as .ics"
               onClick={async () => {
                 const res = await window.cortex.calendar.exportIcsDialog();
                 if (res.exported > 0) setSyncMessage(`Exported ${res.exported} events`);
               }}
             >
-              <Download size={12} />
+              <Download size={14} aria-hidden="true" />
             </button>
             <button
               type="button"
-              className="btn-glass"
+              className="btn-icon"
               title="Sync CalDAV feed"
+              aria-label="Sync CalDAV feed"
               onClick={async () => {
                 const res = await window.cortex.calendar.syncCaldav();
                 setEvents(res.events);
                 setSyncMessage(res.error ?? `Synced ${res.synced} events`);
               }}
             >
-              <RefreshCw size={12} />
+              <RefreshCw size={14} aria-hidden="true" />
             </button>
             <button type="button" className="btn-pill-white" onClick={() => openNewEventModal()}>
-              <Plus size={13} />
+              <Plus size={13} aria-hidden="true" />
               <span>New event</span>
             </button>
           </div>
         </div>
 
         {syncMessage && (
-          <div className="mono" style={{ fontSize: 11, color: '#A1A1AA', marginBottom: 8 }}>
+          <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 8 }}>
             {syncMessage}
           </div>
         )}
 
-        {/* Weekday Headers */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, marginBottom: 6 }}>
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-            <div key={d} className="mono" style={{ fontSize: 10.5, color: '#71717A', paddingLeft: 6 }}>
+            <div key={d} className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', paddingLeft: 6 }}>
               {d}
             </div>
           ))}
@@ -226,17 +248,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
             return (
               <div
                 key={cell.iso}
+                role="button"
+                tabIndex={0}
+                aria-label={`${cell.iso}, ${cellEvents.length} events`}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedDate(cell.iso)}
-                className="glass-card"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedDate(cell.iso);
+                  }
+                }}
+                className="glass-card cal-cell"
                 style={{
-                  padding: 7,
+                  padding: 8,
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 4,
-                  opacity: cell.inMonth ? 1 : 0.42,
-                  borderColor: isSelected ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.07)',
-                  background: isSelected ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.025)',
+                  opacity: cell.inMonth ? 1 : 0.45,
+                  borderColor: isSelected ? 'rgba(255,255,255,0.45)' : 'var(--glass-border)',
+                  background: isSelected ? 'rgba(255,255,255,0.075)' : 'rgba(255,255,255,0.025)',
                   overflow: 'hidden',
                 }}
               >
@@ -246,26 +278,38 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
                     style={{
                       fontSize: 11,
                       fontWeight: 600,
-                      padding: '1px 6px',
+                      padding: '1px 7px',
                       borderRadius: 999,
                       background: isToday ? '#FFFFFF' : 'transparent',
-                      color: isToday ? '#09090B' : '#D4D4D8',
+                      color: isToday ? '#09090B' : 'var(--text-secondary)',
                     }}
                   >
                     {cell.dayNum}
                   </span>
+                  <button
+                    type="button"
+                    className="btn-icon cal-quick-add"
+                    style={{ width: 20, height: 20, borderRadius: 999 }}
+                    aria-label={`Add event on ${cell.iso}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openNewEventModal(cell.iso);
+                    }}
+                  >
+                    <Plus size={11} aria-hidden="true" />
+                  </button>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 3, overflow: 'hidden' }}>
                   {cellEvents.slice(0, 3).map((ev) => (
                     <div
                       key={ev.id}
                       style={{
-                        fontSize: 10.5,
+                        fontSize: 11,
                         padding: '2px 6px',
                         borderRadius: 5,
                         background: `${ev.color}24`,
                         borderLeft: `2px solid ${ev.color}`,
-                        color: '#F4F4F5',
+                        color: 'var(--text-primary)',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -282,9 +326,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
       </div>
 
       {/* Right-hand Today Drawer */}
-      <aside style={{ borderLeft: '1px solid rgba(255,255,255,0.08)', padding: 18, display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto', background: 'rgba(11,11,16,0.72)' }}>
+      <aside
+        className="reading-surface"
+        aria-label="Selected day agenda"
+        style={{
+          borderLeft: '1px solid var(--glass-border)',
+          padding: 18,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+          overflowY: 'auto',
+        }}
+      >
         <div>
-          <div className="mono" style={{ fontSize: 11, color: '#71717A', textTransform: 'uppercase' }}>Selected Day</div>
+          <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>Selected day</div>
           <div style={{ fontSize: 17, fontWeight: 600, marginTop: 2 }}>
             {new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-US', {
               weekday: 'long',
@@ -292,9 +347,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
               day: 'numeric',
             })}
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button type="button" className="btn-pill-white" style={{ flex: 1 }} onClick={() => openNewEventModal(selectedDate)}>
-              <Plus size={12} />
+              <Plus size={12} aria-hidden="true" />
               <span>Event</span>
             </button>
             <button type="button" className="btn-glass" style={{ flex: 1 }} onClick={() => onOpenTodayJournal(selectedDate)}>
@@ -305,23 +360,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {selectedDayEvents.length === 0 ? (
-            <div className="glass-card" style={{ padding: 12, fontSize: 12, color: '#71717A' }}>
+            <div className="glass-card" style={{ padding: 14, fontSize: 12, color: 'var(--text-muted)' }}>
               No events scheduled for this day.
             </div>
           ) : (
             selectedDayEvents.map((ev) => (
               <div key={ev.id} className="glass-card" style={{ padding: '10px 12px', borderLeft: `3px solid ${ev.color}` }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <div style={{ fontWeight: 600, fontSize: 12.5 }}>{ev.title}</div>
                   <button
                     type="button"
+                    className="btn-icon"
+                    style={{ width: 22, height: 22 }}
+                    aria-label={`Delete event ${ev.title}`}
                     onClick={async () => setEvents(await window.cortex.calendar.deleteEvent(ev.id))}
-                    style={{ background: 'none', border: 'none', color: '#71717A', cursor: 'pointer' }}
                   >
-                    <Trash2 size={12} />
+                    <Trash2 size={11} aria-hidden="true" />
                   </button>
                 </div>
-                <div className="mono" style={{ fontSize: 11, color: '#A1A1AA', marginTop: 3 }}>
+                <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }}>
                   {ev.startTime} – {ev.endTime} {ev.location ? `· ${ev.location}` : ''}
                 </div>
               </div>
@@ -330,60 +387,125 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onOpenTodayJournal }
         </div>
 
         <div>
-          <div className="mono" style={{ fontSize: 11, color: '#71717A', textTransform: 'uppercase', marginBottom: 8 }}>
+          <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
             Coming up
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {comingUp.map((ev) => (
-              <div key={ev.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '6px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.03)' }}>
+              <div
+                key={ev.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  fontSize: 12,
+                  padding: '6px 9px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'rgba(255,255,255,0.03)',
+                }}
+              >
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.title}</span>
-                <span className="mono" style={{ fontSize: 10.5, color: '#71717A', flexShrink: 0 }}>{ev.date.slice(5)}</span>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
+                  {ev.date.slice(5)}
+                </span>
               </div>
             ))}
           </div>
         </div>
       </aside>
 
-      {modalOpen && (
-        <div className="palette-backdrop" onClick={() => setModalOpen(false)}>
-          <form
-            onSubmit={handleSaveEvent}
-            className="glass-card-strong"
-            style={{ width: 380, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ margin: 0, fontSize: 15 }}>New Event</h3>
-            <input className="input-dark" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Event title" required />
-            <input type="date" className="input-dark" value={date} onChange={(e) => setDate(e.target.value)} required />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <input type="time" className="input-dark" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-              <input type="time" className="input-dark" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-            </div>
-            <input className="input-dark" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location (optional)" />
-            <div style={{ display: 'flex', gap: 8 }}>
-              {EVENT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 999,
-                    background: c,
-                    border: color === c ? '2px solid #FFFFFF' : 'none',
-                    cursor: 'pointer',
-                  }}
-                />
-              ))}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-              <button type="button" className="btn-glass" onClick={() => setModalOpen(false)}>Cancel</button>
-              <button type="submit" className="btn-pill-white">Create event</button>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Native <dialog> modal */}
+      <dialog
+        ref={dialogRef}
+        className="astro-dialog"
+        aria-labelledby="new-event-heading"
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onClose={() => {
+          if (dialogRef.current) dialogRef.current.returnValue = '';
+          setModalOpen(false);
+        }}
+        onPointerDown={(e) => {
+          pressedOutsideRef.current = isOutsideDialog(e);
+        }}
+        onPointerUp={(e) => {
+          if (pressedOutsideRef.current && isOutsideDialog(e)) setModalOpen(false);
+        }}
+        style={{ width: 400 }}
+      >
+        <form onSubmit={handleSaveEvent} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <h2 id="new-event-heading" style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+            New Event
+          </h2>
+          <input
+            ref={titleInputRef}
+            autoFocus
+            className="input-dark"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Event title"
+            aria-label="Event title"
+            required
+          />
+          <input
+            type="date"
+            className="input-dark"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            aria-label="Event date"
+            required
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <input
+              type="time"
+              className="input-dark"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              aria-label="Start time"
+            />
+            <input
+              type="time"
+              className="input-dark"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              aria-label="End time"
+            />
+          </div>
+          <input
+            className="input-dark"
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="Location (optional)"
+            aria-label="Event location"
+          />
+          <div style={{ display: 'flex', gap: 8 }} role="group" aria-label="Event color">
+            {EVENT_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={`Color ${c}`}
+                aria-pressed={color === c}
+                onClick={() => setColor(c)}
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: 999,
+                  background: c,
+                  border: color === c ? '2px solid #FFFFFF' : '2px solid transparent',
+                  cursor: 'pointer',
+                }}
+              />
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+            <button type="button" className="btn-glass" onClick={() => setModalOpen(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn-pill-white">
+              Create event
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
 };

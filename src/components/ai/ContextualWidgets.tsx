@@ -43,7 +43,6 @@ export const ContextualWidgets: React.FC<ContextualWidgetsProps> = ({
   const today = new Date();
   const todayIso = today.toISOString().slice(0, 10);
 
-  // Build 7-day strip starting 2 days before today
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today);
     d.setDate(today.getDate() - 2 + i);
@@ -64,16 +63,16 @@ export const ContextualWidgets: React.FC<ContextualWidgetsProps> = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto', paddingRight: 4 }}>
       {/* Calendar Card */}
-      <div className="glass-card" style={{ padding: 12 }}>
+      <section className="glass-card" aria-label="Calendar overview" style={{ padding: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12 }}>
-            <Calendar size={13} style={{ color: '#38BDF8' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12.5 }}>
+            <Calendar size={13} style={{ color: 'var(--accent-sky)' }} aria-hidden="true" />
             <span>Calendar</span>
           </span>
           <button
             type="button"
             onClick={onOpenCalendar}
-            style={{ background: 'none', border: 'none', color: '#A1A1AA', fontSize: 11, cursor: 'pointer' }}
+            style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: 11.5, cursor: 'pointer' }}
           >
             Open
           </button>
@@ -85,60 +84,60 @@ export const ContextualWidgets: React.FC<ContextualWidgetsProps> = ({
               style={{
                 textAlign: 'center',
                 padding: '5px 0',
-                borderRadius: 9,
+                borderRadius: 'var(--radius-sm)',
                 background: d.isToday ? '#FFFFFF' : 'rgba(255,255,255,0.03)',
-                color: d.isToday ? '#09090B' : '#D4D4D8',
+                color: d.isToday ? '#09090B' : 'var(--text-secondary)',
               }}
             >
-              <div style={{ fontSize: 9.5, opacity: 0.7 }}>{d.dayLabel}</div>
+              <div style={{ fontSize: 10, opacity: 0.75 }}>{d.dayLabel}</div>
               <div className="mono" style={{ fontSize: 11.5, fontWeight: 700 }}>{d.num}</div>
             </div>
           ))}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {upcomingEvents.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: '#71717A' }}>No upcoming events today.</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No upcoming events today.</div>
           ) : (
             upcomingEvents.map((ev) => (
-              <div key={ev.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5 }}>
+              <div key={ev.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12 }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: 99, background: ev.color, flexShrink: 0 }} />
+                  <span style={{ width: 6, height: 6, borderRadius: 99, background: ev.color, flexShrink: 0 }} aria-hidden="true" />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.title}</span>
                 </span>
-                <span className="mono" style={{ color: '#71717A', fontSize: 10.5 }}>{ev.startTime}</span>
+                <span className="mono" style={{ color: 'var(--text-muted)', fontSize: 11 }}>{ev.startTime}</span>
               </div>
             ))
           )}
         </div>
-      </div>
+      </section>
 
       {/* Weather Card (Open-Meteo) */}
       {weather && (
-        <div className="glass-card" style={{ padding: 12 }}>
+        <section className="glass-card" aria-label="Weather forecast" style={{ padding: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div>
-              <div style={{ fontSize: 11, color: '#A1A1AA' }}>{weather.city} · Open-Meteo</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{weather.city} · Open-Meteo</div>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2 }}>
                 <span className="mono" style={{ fontSize: 22, fontWeight: 600 }}>{weather.temperatureC}°C</span>
-                <span style={{ fontSize: 12, color: '#D4D4D8' }}>{weather.condition}</span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{weather.condition}</span>
               </div>
             </div>
             {weather.precipAlert ? (
-              <CloudRain size={22} style={{ color: '#38BDF8' }} />
+              <CloudRain size={22} style={{ color: 'var(--accent-sky)' }} aria-hidden="true" />
             ) : (
-              <Sun size={22} style={{ color: '#FBBF24' }} />
+              <Sun size={22} style={{ color: 'var(--accent-gold)' }} aria-hidden="true" />
             )}
           </div>
           {weather.precipAlert && (
-            <div className="mono" style={{ fontSize: 11, color: '#38BDF8', marginTop: 6 }}>
+            <div className="mono" style={{ fontSize: 11.5, color: 'var(--accent-sky)', marginTop: 6 }}>
               {weather.precipAlert}
             </div>
           )}
           {weather.forecast.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
               {weather.forecast.slice(0, 4).map((f) => (
-                <div key={f.date} style={{ textAlign: 'center', padding: '5px 4px', borderRadius: 8, background: 'rgba(255,255,255,0.03)' }}>
-                  <div style={{ fontSize: 10, color: '#71717A' }}>
+                <div key={f.date} style={{ textAlign: 'center', padding: '5px 4px', borderRadius: 'var(--radius-sm)', background: 'rgba(255,255,255,0.03)' }}>
+                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
                     {new Date(`${f.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' })}
                   </div>
                   <div className="mono" style={{ fontSize: 11, fontWeight: 600 }}>{f.tempMax}°/{f.tempMin}°</div>
@@ -146,74 +145,80 @@ export const ContextualWidgets: React.FC<ContextualWidgetsProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* Windows SMTC Music Card */}
-      <div className="glass-card" style={{ padding: 12 }}>
+      <section className="glass-card" aria-label="Windows media playback" style={{ padding: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12 }}>
-            <Music size={13} style={{ color: '#A78BFA' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12.5 }}>
+            <Music size={13} style={{ color: 'var(--accent-violet)' }} aria-hidden="true" />
             <span>Windows Media (SMTC)</span>
           </span>
-          <span className="mono" style={{ fontSize: 10.5, color: '#71717A' }}>
+          <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             {media?.status ?? 'Stopped'}
           </span>
         </div>
         <div style={{ fontWeight: 600, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {media?.title ?? 'No active media'}
         </div>
-        <div style={{ fontSize: 11.5, color: '#A1A1AA', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {media?.artist ?? 'Start Spotify, browser audio, or local player'}
         </div>
         <div style={{ width: '100%', height: 3, borderRadius: 99, background: 'rgba(255,255,255,0.08)', margin: '10px 0' }}>
           <div style={{ width: `${mediaPct}%`, height: '100%', background: '#FFFFFF', borderRadius: 99 }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
-          <button type="button" className="btn-glass" style={{ padding: '5px 9px' }} onClick={() => onControlMedia('previous')}>
-            <SkipBack size={12} />
+          <button type="button" className="btn-icon" aria-label="Previous track" onClick={() => onControlMedia('previous')}>
+            <SkipBack size={12} aria-hidden="true" />
           </button>
-          <button type="button" className="btn-pill-white" style={{ padding: '5px 14px' }} onClick={() => onControlMedia('play-pause')}>
-            {media?.status === 'Playing' ? <Pause size={12} /> : <Play size={12} />}
+          <button
+            type="button"
+            className="btn-pill-white"
+            style={{ padding: '5px 14px' }}
+            aria-label={media?.status === 'Playing' ? 'Pause media' : 'Play media'}
+            onClick={() => onControlMedia('play-pause')}
+          >
+            {media?.status === 'Playing' ? <Pause size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
           </button>
-          <button type="button" className="btn-glass" style={{ padding: '5px 9px' }} onClick={() => onControlMedia('next')}>
-            <SkipForward size={12} />
+          <button type="button" className="btn-icon" aria-label="Next track" onClick={() => onControlMedia('next')}>
+            <SkipForward size={12} aria-hidden="true" />
           </button>
         </div>
-      </div>
+      </section>
 
       {/* Mail Card */}
-      <div className="glass-card" style={{ padding: 12 }}>
+      <section className="glass-card" aria-label="Mail summary" style={{ padding: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12 }}>
-            <Mail size={13} style={{ color: '#34D399' }} />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12.5 }}>
+            <Mail size={13} style={{ color: 'var(--accent-emerald)' }} aria-hidden="true" />
             <span>Mail</span>
           </span>
-          <span className="mono" style={{ fontSize: 10.5, color: '#A1A1AA' }}>
+          <span className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
             {mail?.configured ? `${mail.unreadCount} unread · your inbox` : 'Optional IMAP'}
           </span>
         </div>
         {mail?.configured && mail.messages.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {mail.messages.slice(0, 3).map((m) => (
-              <div key={m.uid} style={{ fontSize: 11.5 }}>
+              <div key={m.uid} style={{ fontSize: 12 }}>
                 <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.subject}</div>
-                <div style={{ fontSize: 10.5, color: '#71717A' }}>{m.from}</div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{m.from}</div>
               </div>
             ))}
           </div>
         ) : (
-          <div style={{ fontSize: 11.5, color: '#71717A' }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Connect local IMAP/SMTP in the Mail view or Connections tab.
           </div>
         )}
-      </div>
+      </section>
 
       {/* Notes Card */}
       {noteHits.length > 0 && (
-        <div className="glass-card" style={{ padding: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12, marginBottom: 8 }}>
-            <FileText size={13} style={{ color: '#FBBF24' }} />
+        <section className="glass-card" aria-label="Retrieved vault notes" style={{ padding: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12.5, marginBottom: 8 }}>
+            <FileText size={13} style={{ color: 'var(--accent-gold)' }} aria-hidden="true" />
             <span>Vault Notes</span>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -224,22 +229,22 @@ export const ContextualWidgets: React.FC<ContextualWidgetsProps> = ({
                 onClick={() => onOpenNote(h.id)}
                 style={{
                   background: 'rgba(255,255,255,0.03)',
-                  border: '1px solid rgba(255,255,255,0.06)',
-                  borderRadius: 8,
-                  padding: '7px 9px',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '8px 10px',
                   textAlign: 'left',
-                  color: '#F4F4F5',
+                  color: 'var(--text-primary)',
                   cursor: 'pointer',
                 }}
               >
                 <div style={{ fontSize: 12, fontWeight: 600 }}>{h.title}</div>
-                <div style={{ fontSize: 10.5, color: '#A1A1AA', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {h.excerpt}
                 </div>
               </button>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

@@ -29,16 +29,21 @@ interface SidebarProps {
   onToggleCustomize: () => void;
 }
 
-const PRIMARY_VIEWS: Array<{ id: PrimaryView; label: string; icon: React.ComponentType<{ size?: number }> }> = [
-  { id: 'universe', label: 'Universe', icon: Sparkles },
-  { id: 'brain', label: 'Brain', icon: Network },
-  { id: 'notes', label: 'Notes', icon: FileText },
-  { id: 'ai', label: 'AI', icon: Bot },
-  { id: 'mail', label: 'Mail', icon: Mail },
-  { id: 'calendar', label: 'Calendar', icon: Calendar },
-  { id: 'today', label: 'Today', icon: SunMedium },
-  { id: 'inbox', label: 'Inbox', icon: Inbox },
-  { id: 'ask', label: 'Ask', icon: MessageSquare },
+export const PRIMARY_VIEWS: Array<{
+  id: PrimaryView;
+  label: string;
+  shortcut: string;
+  icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { id: 'universe', label: 'Universe', shortcut: '1', icon: Sparkles },
+  { id: 'brain', label: 'Brain', shortcut: '2', icon: Network },
+  { id: 'notes', label: 'Notes', shortcut: '3', icon: FileText },
+  { id: 'ai', label: 'AI', shortcut: '4', icon: Bot },
+  { id: 'mail', label: 'Mail', shortcut: '5', icon: Mail },
+  { id: 'calendar', label: 'Calendar', shortcut: '6', icon: Calendar },
+  { id: 'today', label: 'Today', shortcut: '7', icon: SunMedium },
+  { id: 'inbox', label: 'Inbox', shortcut: '8', icon: Inbox },
+  { id: 'ask', label: 'Ask', shortcut: '9', icon: MessageSquare },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -59,7 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside className="astro-sidebar" aria-label="Primary navigation">
       <div className="sidebar-brand">
         <div className="sidebar-brand-title">
-          <span className="sidebar-brand-dot" />
+          <span className="sidebar-brand-dot" aria-hidden="true" />
           <span>Astrocortex</span>
         </div>
         <button
@@ -67,14 +72,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="sidebar-vault-pill"
           onClick={onOpenVaultDialog}
           title={snapshot ? `Vault: ${snapshot.vaultPath}` : 'Open Obsidian Vault'}
+          aria-label={snapshot ? `Switch vault (${snapshot.vaultName})` : 'Open Obsidian Vault'}
         >
           {snapshot?.vaultName ?? 'Open Vault'}
         </button>
       </div>
 
-      <button type="button" className="sidebar-search-btn" onClick={onOpenPalette}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-          <Search size={13} />
+      <button type="button" className="sidebar-search-btn" onClick={onOpenPalette} aria-label="Search vault or run command">
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <Search size={13} aria-hidden="true" />
           <span>Search</span>
         </span>
         <span className="kbd-chip">Ctrl+K</span>
@@ -82,21 +88,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <div className="sidebar-scroll">
         <div className="sidebar-section-label">Workspace</div>
-        {PRIMARY_VIEWS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-item ${isActive ? 'is-active' : ''}`}
-              onClick={() => onSelectView(item.id)}
-            >
-              <Icon size={15} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+        <nav aria-label="Views">
+          {PRIMARY_VIEWS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-item ${isActive ? 'is-active' : ''}`}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectView(item.id)}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                  <Icon size={15} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </span>
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: 10,
+                    opacity: isActive ? 0.6 : 0.4,
+                  }}
+                >
+                  {item.shortcut}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
 
         {pinnedNotes.length > 0 && (
           <>
@@ -110,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 title={note.id}
               >
                 <span className="folder-left">
-                  <Pin size={12} style={{ color: '#FBBF24', flexShrink: 0 }} />
+                  <Pin size={12} style={{ color: 'var(--accent-gold)', flexShrink: 0 }} aria-hidden="true" />
                   <span className="folder-name">{note.title}</span>
                 </span>
               </button>
@@ -118,7 +138,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </>
         )}
 
-        <div className="sidebar-section-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div
+          className="sidebar-section-label"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+        >
           <span>Folders</span>
           {selectedFolder && (
             <button
@@ -127,45 +150,53 @@ export const Sidebar: React.FC<SidebarProps> = ({
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#A1A1AA',
-                fontSize: 10,
+                color: 'var(--text-secondary)',
+                fontSize: 11,
                 cursor: 'pointer',
-                padding: 0,
+                padding: '0 4px',
               }}
             >
-              All
+              Show all
             </button>
           )}
         </div>
 
-        {(snapshot?.folders ?? []).map((folder) => (
-          <button
-            key={folder.name}
-            type="button"
-            className={`folder-item ${selectedFolder === folder.name ? 'is-selected' : ''}`}
-            onClick={() => {
-              onSelectFolder(selectedFolder === folder.name ? null : folder.name);
-              if (activeView !== 'universe' && activeView !== 'brain' && activeView !== 'notes') {
-                onSelectView('notes');
-              }
-            }}
-          >
-            <span className="folder-left">
-              <span className="folder-dot" style={{ background: folder.color, boxShadow: `0 0 8px ${folder.color}88` }} />
-              <span className="folder-name">{folder.name}</span>
-            </span>
-            <span className="folder-count">{folder.count}</span>
-          </button>
-        ))}
+        {(snapshot?.folders ?? []).map((folder) => {
+          const isSelected = selectedFolder === folder.name;
+          return (
+            <button
+              key={folder.name}
+              type="button"
+              className={`folder-item ${isSelected ? 'is-selected' : ''}`}
+              aria-pressed={isSelected}
+              onClick={() => {
+                onSelectFolder(isSelected ? null : folder.name);
+                if (activeView !== 'universe' && activeView !== 'brain' && activeView !== 'notes') {
+                  onSelectView('notes');
+                }
+              }}
+            >
+              <span className="folder-left">
+                <span
+                  className="folder-dot"
+                  aria-hidden="true"
+                  style={{ background: folder.color }}
+                />
+                <span className="folder-name">{folder.name}</span>
+              </span>
+              <span className="folder-count">{folder.count}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="sidebar-footer">
         <button type="button" className="btn-glass" style={{ flex: 1 }} onClick={onCreateNewNote}>
-          <Plus size={13} />
+          <Plus size={13} aria-hidden="true" />
           <span>New note</span>
         </button>
-        <button type="button" className="btn-glass" onClick={onToggleCustomize} title="Customize">
-          <SlidersHorizontal size={13} />
+        <button type="button" className="btn-glass" onClick={onToggleCustomize} aria-label="Customize workspace">
+          <SlidersHorizontal size={13} aria-hidden="true" />
           <span>Customize</span>
         </button>
       </div>

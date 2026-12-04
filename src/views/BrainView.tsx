@@ -95,10 +95,11 @@ export const BrainView: React.FC<BrainViewProps> = ({
           zIndex: 12,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto' }}>
+        <div className="snap-row" role="group" aria-label="Brain folder filters" style={{ gap: 6 }}>
           <button
             type="button"
             className={`pill-tab ${selectedFolder === null ? 'is-active' : ''}`}
+            aria-pressed={selectedFolder === null}
             onClick={() => onSelectFolder(null)}
           >
             Whole brain
@@ -108,10 +109,11 @@ export const BrainView: React.FC<BrainViewProps> = ({
               key={f.name}
               type="button"
               className={`pill-tab ${selectedFolder === f.name ? 'is-active' : ''}`}
+              aria-pressed={selectedFolder === f.name}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
               onClick={() => onSelectFolder(selectedFolder === f.name ? null : f.name)}
             >
-              <span className="folder-dot" style={{ background: f.color }} />
+              <span className="folder-dot" aria-hidden="true" style={{ background: f.color }} />
               <span>{f.name}</span>
             </button>
           ))}
@@ -140,17 +142,19 @@ export const BrainView: React.FC<BrainViewProps> = ({
             </div>
             <button
               type="button"
+              className="btn-icon"
+              style={{ width: 24, height: 24 }}
+              aria-label="Close note preview"
               onClick={() => setPreviewNote(null)}
-              style={{ background: 'none', border: 'none', color: '#71717A', cursor: 'pointer' }}
             >
-              <X size={15} />
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
-          <p style={{ fontSize: 12, color: '#A1A1AA', margin: '6px 0 12px' }}>
+          <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: '6px 0 12px' }}>
             {previewNote.excerpt || 'No preview available.'}
           </p>
           <button type="button" className="btn-pill-white" onClick={() => onOpenNote(previewNote.id)}>
-            <FileText size={13} />
+            <FileText size={13} aria-hidden="true" />
             <span>Open in Notes</span>
           </button>
         </div>

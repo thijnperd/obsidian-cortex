@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Download, ExternalLink, Trash2, X } from 'lucide-react';
+import { CheckCircle2, CircleDashed, Download, ExternalLink, Loader2, Trash2, X } from 'lucide-react';
 import type { OptionalDownloadId, OptionalDownloadItem } from '../types/ipc';
 
 export const OptionalDownloadsPanel: React.FC = () => {
@@ -56,79 +56,91 @@ export const OptionalDownloadsPanel: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <div>
-          <div style={{ fontSize: 12.5, fontWeight: 600, color: '#F4F4F5' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
             Optional Local AI &amp; Voice Downloads
           </div>
-          <div style={{ fontSize: 11, color: '#A1A1AA' }}>
-            Nothing is downloaded automatically. Browser STT, Windows SAPI TTS, and Local Tool Router work out of the box.
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+            Nothing downloads automatically. Browser STT, Windows SAPI TTS, and Local Tool Router work immediately.
           </div>
         </div>
         <button
           type="button"
           className="btn-glass"
-          style={{ fontSize: 11, padding: '4px 9px', flexShrink: 0 }}
+          style={{ fontSize: 11.5, padding: '5px 10px', flexShrink: 0 }}
           onClick={() => void window.cortex.downloads.openOllamaPage()}
         >
           <span>Get Ollama</span>
-          <ExternalLink size={11} />
+          <ExternalLink size={11} aria-hidden="true" />
         </button>
       </div>
 
       {loading ? (
-        <div style={{ fontSize: 12, color: '#71717A' }}>Checking optional packages…</div>
+        <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: 12 }}>Checking optional packages…</div>
       ) : (
         items.map((item) => (
           <div
             key={item.id}
             className="glass-card"
-            style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}
+            style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}
           >
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600 }}>
                   <span>{item.name}</span>
-                  <span className="badge-mono" style={{ fontSize: 10 }}>
+                  <span className="badge-mono" style={{ fontSize: 10.5 }}>
                     {item.category.toUpperCase()} · {item.sizeLabel}
                   </span>
                 </div>
-                <div style={{ fontSize: 11.5, color: '#A1A1AA', marginTop: 2 }}>{item.description}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+                  {item.description}
+                </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                 {item.installed ? (
                   <>
-                    <span className="badge-mono" style={{ color: '#34D399', borderColor: 'rgba(52,211,153,0.35)' }}>
-                      <CheckCircle2 size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                      Installed
+                    <span
+                      className="badge-mono"
+                      style={{
+                        color: 'var(--accent-emerald)',
+                        borderColor: 'rgba(52,211,153,0.35)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <CheckCircle2 size={11} aria-hidden="true" />
+                      <span>Installed</span>
                     </span>
                     <button
                       type="button"
-                      className="btn-glass"
-                      style={{ padding: '4px 8px' }}
+                      className="btn-icon"
+                      style={{ width: 26, height: 26 }}
                       onClick={() => void handleRemove(item.id)}
+                      aria-label={`Remove ${item.name}`}
                       title="Remove downloaded model"
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={12} aria-hidden="true" />
                     </button>
                   </>
                 ) : item.downloading ? (
                   <button
                     type="button"
                     className="btn-glass"
-                    style={{ padding: '4px 10px', fontSize: 11 }}
+                    style={{ padding: '4px 10px', fontSize: 11.5 }}
                     onClick={() => void handleCancel(item.id)}
                   >
-                    <X size={12} />
+                    <X size={12} aria-hidden="true" />
                     <span>Cancel</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     className="btn-pill-white"
-                    style={{ padding: '5px 11px', fontSize: 11.5 }}
+                    style={{ padding: '5px 12px', fontSize: 11.5 }}
                     onClick={() => void handleStart(item.id)}
                   >
-                    <Download size={12} />
+                    <Download size={12} aria-hidden="true" />
                     <span>Download</span>
                   </button>
                 )}
@@ -136,7 +148,19 @@ export const OptionalDownloadsPanel: React.FC = () => {
             </div>
 
             {item.downloading && (
-              <div style={{ width: '100%', height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+              <div
+                role="progressbar"
+                aria-valuenow={item.progress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                style={{
+                  width: '100%',
+                  height: 4,
+                  borderRadius: 99,
+                  background: 'rgba(255,255,255,0.08)',
+                  overflow: 'hidden',
+                }}
+              >
                 <div
                   style={{
                     width: `${item.progress}%`,
@@ -148,8 +172,15 @@ export const OptionalDownloadsPanel: React.FC = () => {
               </div>
             )}
 
-            <div className="mono" style={{ fontSize: 10.5, color: '#71717A' }}>
-              {item.statusText}
+            <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              {item.downloading ? (
+                <Loader2 size={11} className="spin" aria-hidden="true" />
+              ) : item.installed ? (
+                <CheckCircle2 size={11} style={{ color: 'var(--accent-emerald)' }} aria-hidden="true" />
+              ) : (
+                <CircleDashed size={11} aria-hidden="true" />
+              )}
+              <span>{item.statusText}</span>
             </div>
           </div>
         ))

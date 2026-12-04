@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileText, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, FileText, Search, Sparkles } from 'lucide-react';
 import type { PrimaryView, SearchHit } from '../types/ipc';
 
 interface CommandPaletteProps {
@@ -10,16 +10,16 @@ interface CommandPaletteProps {
   onRunVoice: () => void;
 }
 
-const VIEW_COMMANDS: Array<{ label: string; view: PrimaryView }> = [
-  { label: 'Go to Universe (3D Particle Cloud)', view: 'universe' },
-  { label: 'Go to Brain (WebGL Force Graph)', view: 'brain' },
-  { label: 'Go to Notes Studio', view: 'notes' },
-  { label: 'Go to AI Hub', view: 'ai' },
-  { label: 'Go to Calendar', view: 'calendar' },
-  { label: 'Go to Today / Daily Journal', view: 'today' },
-  { label: 'Go to Mail', view: 'mail' },
-  { label: 'Go to Inbox', view: 'inbox' },
-  { label: 'Go to Ask Vault', view: 'ask' },
+const VIEW_COMMANDS: Array<{ label: string; view: PrimaryView; hint: string }> = [
+  { label: 'Universe', view: 'universe', hint: '3D particle knowledge base' },
+  { label: 'Brain', view: 'brain', hint: 'WebGL force-directed graph' },
+  { label: 'Notes', view: 'notes', hint: 'Markdown studio & backlinks' },
+  { label: 'AI Hub', view: 'ai', hint: 'Voice agent & telemetry' },
+  { label: 'Calendar', view: 'calendar', hint: 'Schedule & .ics sync' },
+  { label: 'Today', view: 'today', hint: 'Daily journal & mood check-in' },
+  { label: 'Mail', view: 'mail', hint: 'Local IMAP/SMTP inbox' },
+  { label: 'Inbox', view: 'inbox', hint: 'Quick capture triage' },
+  { label: 'Ask', view: 'ask', hint: 'Hybrid vault Q&A' },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
@@ -32,14 +32,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pressedOutsideRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
-    setQuery('');
-    setHits([]);
-    setActiveIdx(0);
-    setTimeout(() => inputRef.current?.focus(), 20);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open) {
+      setQuery('');
+      setHits([]);
+      setActiveIdx(0);
+      if (!dialog.open) dialog.showModal();
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } else if (dialog.open) {
+      dialog.close();
+    }
   }, [open]);
 
   useEffect(() => {
@@ -54,21 +62,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         setHits(res);
         setActiveIdx(0);
       });
-    }, 90);
+    }, 80);
     return () => clearTimeout(timer);
   }, [query, open]);
 
-  if (!open) return null;
-
   const isCommandMode = query.trim().startsWith('>') || query.trim() === '';
   const cmdFilter = query.trim().replace(/^>\s*/, '').toLowerCase();
-  const filteredCommands = VIEW_COMMANDS.filter((c) => c.label.toLowerCase().includes(cmdFilter));
+  const filteredCommands = VIEW_COMMANDS.filter(
+    (c) => c.label.toLowerCase().includes(cmdFilter) || c.hint.toLowerCase().includes(cmdFilter),
+  );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      onClose();
-      return;
-    }
     const total = isCommandMode ? filteredCommands.length : hits.length;
     if (total === 0) return;
 
@@ -96,44 +100,78 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
   };
 
+  const isOutsideDialog = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
+  };
+
   return (
-    <div className="palette-backdrop" onClick={onClose}>
-      <div
-        className="glass-card-strong palette-modal"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKeyDown}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-          <Search size={16} style={{ color: '#A1A1AA' }} />
+    <dialog
+      ref={dialogRef}
+      className="astro-dialog"
+      aria-labelledby="palette-heading"
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onClose={() => {
+        if (dialogRef.current) dialogRef.current.returnValue = '';
+        onClose();
+      }}
+      onPointerDown={(e) => {
+        pressedOutsideRef.current = isOutsideDialog(e);
+      }}
+      onPointerUp={(e) => {
+        if (pressedOutsideRef.current && isOutsideDialog(e)) onClose();
+      }}
+      style={{ width: 'min(620px, 92vw)', marginTop: '11vh' }}
+    >
+      <div onKeyDown={handleKeyDown}>
+        <h2 id="palette-heading" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
+          Search vault or run command
+        </h2>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '12px 16px',
+            borderBottom: '1px solid var(--glass-border)',
+          }}
+        >
+          <Search size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} aria-hidden="true" />
           <input
             ref={inputRef}
+            autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search Obsidian vault (FTS5 + vector) or type > for commands…"
+            placeholder="Search Obsidian vault or type > for views…"
+            aria-label="Search Obsidian vault or type > for views"
             style={{
               flex: 1,
               background: 'transparent',
               border: 'none',
-              color: '#F4F4F5',
-              fontSize: 13.5,
+              color: 'var(--text-primary)',
+              fontSize: 14,
               outline: 'none',
             }}
           />
           <button
             type="button"
             className="btn-glass"
-            style={{ padding: '4px 10px', fontSize: 11 }}
+            style={{ padding: '4px 10px', fontSize: 11.5 }}
             onClick={() => {
               onRunVoice();
               onClose();
             }}
           >
-            <Sparkles size={12} />
+            <Sparkles size={12} aria-hidden="true" />
             <span>Voice</span>
           </button>
         </div>
 
-        <div style={{ maxHeight: 360, overflowY: 'auto', padding: 8 }}>
+        <div style={{ maxHeight: 380, overflowY: 'auto', padding: 8 }}>
+          <div className="sidebar-section-label" style={{ paddingTop: 4 }}>
+            {isCommandMode ? 'Workspace views' : `Vault results (${hits.length})`}
+          </div>
+
           {isCommandMode ? (
             filteredCommands.map((cmd, idx) => (
               <button
@@ -149,21 +187,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '9px 12px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   background: idx === activeIdx ? 'rgba(255,255,255,0.09)' : 'transparent',
-                  color: '#F4F4F5',
+                  color: 'var(--text-primary)',
                   cursor: 'pointer',
                   textAlign: 'left',
-                  fontSize: 12.5,
+                  fontSize: 13,
                 }}
               >
-                <span>{cmd.label}</span>
-                <span className="kbd-chip">View</span>
+                <span>
+                  <span style={{ fontWeight: 500 }}>{cmd.label}</span>
+                  <span style={{ color: 'var(--text-muted)', marginLeft: 10, fontSize: 12 }}>{cmd.hint}</span>
+                </span>
+                <ArrowRight size={13} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
               </button>
             ))
           ) : hits.length === 0 ? (
-            <div style={{ padding: 20, textAlign: 'center', color: '#71717A', fontSize: 12.5 }}>
+            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
               No matching notes found for “{query}”.
             </div>
           ) : (
@@ -181,23 +222,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   flexDirection: 'column',
                   gap: 3,
                   padding: '9px 12px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--radius-sm)',
                   border: 'none',
                   background: idx === activeIdx ? 'rgba(255,255,255,0.09)' : 'transparent',
-                  color: '#F4F4F5',
+                  color: 'var(--text-primary)',
                   cursor: 'pointer',
                   textAlign: 'left',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 500 }}>
-                    <FileText size={13} style={{ color: '#38BDF8' }} />
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 500 }}>
+                    <FileText size={13} style={{ color: 'var(--accent-sky)' }} aria-hidden="true" />
                     <span>{hit.title}</span>
                   </span>
-                  <span className="badge-mono">{hit.folder} · {hit.matchType}</span>
+                  <span className="badge-mono">
+                    {hit.folder} · {hit.matchType}
+                  </span>
                 </div>
                 {hit.excerpt && (
-                  <span style={{ fontSize: 11.5, color: '#A1A1AA', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--text-muted)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
                     {hit.excerpt}
                   </span>
                 )}
@@ -205,7 +256,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ))
           )}
         </div>
+
+        <div
+          className="mono"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            padding: '8px 16px',
+            borderTop: '1px solid var(--glass-border)',
+            fontSize: 11,
+            color: 'var(--text-muted)',
+          }}
+        >
+          <span>↑↓ Navigate · ↵ Open</span>
+          <span>&gt; Commands · Esc Close</span>
+        </div>
       </div>
-    </div>
+    </dialog>
   );
 };

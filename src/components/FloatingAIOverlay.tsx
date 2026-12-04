@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Bot, CheckCircle2, Loader2, Mic, Send, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Bot, CheckCircle2, ChevronUp, Loader2, Mic, Send, X } from 'lucide-react';
 import type { ToolExecutionEvent } from '../types/ipc';
 
 interface FloatingAIOverlayProps {
@@ -21,9 +21,17 @@ export const FloatingAIOverlay: React.FC<FloatingAIOverlayProps> = ({
   onSendPrompt,
   onOpenAIHub,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  // Content-first noise reduction: start compact so 3D canvas / notes / calendar remain unobstructed
+  const [expanded, setExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const hasLiveActivity = toolEvents.some((t) => Date.now() - t.timestamp < 5000);
+  useEffect(() => {
+    if (hasLiveActivity || isRecording) {
+      setExpanded(true);
+    }
+  }, [hasLiveActivity, isRecording]);
 
   if (!visible) return null;
 
@@ -42,22 +50,48 @@ export const FloatingAIOverlay: React.FC<FloatingAIOverlayProps> = ({
     }
   };
 
-  if (collapsed) {
+  if (!expanded) {
     return (
-      <button
-        type="button"
-        className="btn-pill-white"
-        style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 45, boxShadow: '0 12px 32px rgba(0,0,0,0.5)' }}
-        onClick={() => setCollapsed(false)}
-      >
-        <Bot size={14} />
-        <span>Astrocortex AI</span>
-      </button>
+      <div className="glass-card-strong floating-ai-pill">
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-primary)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 12.5,
+            fontWeight: 500,
+            cursor: 'pointer',
+            padding: 0,
+          }}
+        >
+          <Bot size={14} style={{ color: 'var(--accent-sky)' }} aria-hidden="true" />
+          <span>Ask AI</span>
+          <ChevronUp size={13} style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="btn-pill-white"
+          style={{
+            padding: 6,
+            background: isRecording ? 'var(--accent-rose)' : '#FFFFFF',
+            color: isRecording ? '#FFFFFF' : '#09090B',
+          }}
+          onClick={onToggleRecord}
+          aria-label="Start voice capture"
+        >
+          <Mic size={13} aria-hidden="true" />
+        </button>
+      </div>
     );
   }
 
   return (
-    <div className="glass-card-strong floating-ai-overlay">
+    <section className="glass-card-strong floating-ai-overlay" aria-label="Quick AI assistant">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <button
           type="button"
@@ -65,26 +99,28 @@ export const FloatingAIOverlay: React.FC<FloatingAIOverlayProps> = ({
           style={{
             background: 'none',
             border: 'none',
-            color: '#F4F4F5',
+            color: 'var(--text-primary)',
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
             fontWeight: 600,
-            fontSize: 12,
+            fontSize: 12.5,
             cursor: 'pointer',
             padding: 0,
           }}
         >
-          <Bot size={14} style={{ color: '#38BDF8' }} />
+          <Bot size={14} style={{ color: 'var(--accent-sky)' }} aria-hidden="true" />
           <span>Live Agent</span>
         </button>
         <button
           type="button"
-          onClick={() => setCollapsed(true)}
-          style={{ background: 'none', border: 'none', color: '#71717A', cursor: 'pointer', padding: 2 }}
-          title="Minimize overlay"
+          className="btn-icon"
+          style={{ width: 24, height: 24 }}
+          onClick={() => setExpanded(false)}
+          aria-label="Minimize overlay"
+          title="Minimize"
         >
-          <X size={13} />
+          <X size={13} aria-hidden="true" />
         </button>
       </div>
 
@@ -97,19 +133,19 @@ export const FloatingAIOverlay: React.FC<FloatingAIOverlayProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                fontSize: 11.5,
-                color: '#D4D4D8',
+                fontSize: 12,
+                color: 'var(--text-secondary)',
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {t.status === 'running' ? (
-                  <Loader2 size={12} className="spin" style={{ color: '#FBBF24' }} />
+                  <Loader2 size={12} className="spin" style={{ color: 'var(--accent-gold)' }} aria-hidden="true" />
                 ) : (
-                  <CheckCircle2 size={12} style={{ color: '#34D399' }} />
+                  <CheckCircle2 size={12} style={{ color: 'var(--accent-emerald)' }} aria-hidden="true" />
                 )}
                 <span>{t.label}</span>
               </span>
-              <span className="mono" style={{ fontSize: 10.5, color: '#71717A' }}>
+              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                 {(t.durationMs / 1000).toFixed(2)}s
               </span>
             </div>
@@ -120,14 +156,15 @@ export const FloatingAIOverlay: React.FC<FloatingAIOverlayProps> = ({
       {lastReply && (
         <div
           style={{
-            fontSize: 11.5,
-            color: '#A1A1AA',
-            maxHeight: 68,
+            fontSize: 12,
+            color: 'var(--text-secondary)',
+            maxHeight: 80,
             overflowY: 'auto',
             marginBottom: 8,
-            padding: '6px 8px',
-            borderRadius: 8,
+            padding: '8px 10px',
+            borderRadius: 'var(--radius-sm)',
             background: 'rgba(255,255,255,0.03)',
+            border: '1px solid var(--glass-border)',
           }}
         >
           {lastReply}
@@ -140,21 +177,26 @@ export const FloatingAIOverlay: React.FC<FloatingAIOverlayProps> = ({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask AI or run a tool…"
-          style={{ padding: '6px 9px', fontSize: 12 }}
+          aria-label="Ask AI or run a tool"
+          style={{ padding: '6px 10px', fontSize: 12 }}
         />
         <button
           type="button"
           className="btn-pill-white"
-          style={{ padding: 7, background: isRecording ? '#EF4444' : '#FFFFFF', color: isRecording ? '#FFFFFF' : '#09090B' }}
+          style={{
+            padding: 7,
+            background: isRecording ? 'var(--accent-rose)' : '#FFFFFF',
+            color: isRecording ? '#FFFFFF' : '#09090B',
+          }}
           onClick={onToggleRecord}
-          title="Voice input"
+          aria-label="Voice input"
         >
-          <Mic size={13} />
+          <Mic size={13} aria-hidden="true" />
         </button>
-        <button type="submit" className="btn-glass" style={{ padding: 7 }} disabled={busy} title="Send">
-          <Send size={13} />
+        <button type="submit" className="btn-icon" disabled={busy} aria-label="Send prompt">
+          <Send size={13} aria-hidden="true" />
         </button>
       </form>
-    </div>
+    </section>
   );
 };

@@ -63,6 +63,7 @@ export const App: React.FC = () => {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [transcript, setTranscript] = useState('');
@@ -129,12 +130,32 @@ export const App: React.FC = () => {
     });
   }, [handleRunPrompt, settings.voiceLanguage, voiceClient]);
 
-  // Global keyboard shortcuts (Ctrl+K, Esc) + Windows Global Hotkey (Ctrl+Shift+Space)
+  // Global keyboard shortcuts (Ctrl+K, Ctrl+B, Alt+1..9, Esc) + Windows Global Hotkey (Ctrl+Shift+Space)
   useEffect(() => {
+    const viewOrder: PrimaryView[] = [
+      'universe',
+      'brain',
+      'notes',
+      'ai',
+      'mail',
+      'calendar',
+      'today',
+      'inbox',
+      'ask',
+    ];
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSidebarCollapsed((v) => !v);
+      } else if (e.altKey && e.key >= '1' && e.key <= '9') {
+        const targetView = viewOrder[Number(e.key) - 1];
+        if (targetView) {
+          e.preventDefault();
+          setActiveView(targetView);
+        }
       } else if (e.key === 'Escape') {
         setPaletteOpen(false);
         setCustomizeOpen(false);
@@ -178,7 +199,7 @@ export const App: React.FC = () => {
     : (snapshot?.notes.length ?? 0);
 
   return (
-    <div className="astro-shell">
+    <div className={`astro-shell ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''}`}>
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -200,6 +221,8 @@ export const App: React.FC = () => {
         onClearFolder={() => setSelectedFolder(null)}
         filteredCount={filteredNoteCount}
         isRecording={voicePhase === 'listening'}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
         onToggleRecord={handleToggleVoice}
         onOpenVault={() => void window.cortex.vault.openFolderDialog()}
         onSeedDemo={() => void window.cortex.vault.seedDemo()}

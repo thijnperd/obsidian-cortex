@@ -114,18 +114,18 @@ export const UniverseView: React.FC<UniverseViewProps> = ({
         style={{ width: '100%', height: '100%', cursor: hoveredNote ? 'pointer' : 'grab' }}
       />
 
-      {/* Bottom-left quick 10-mode selector pill bar */}
-      <div
-        className="glass-card"
+      {/* Single-row horizontally snapped 10-mode formation dock */}
+      <nav
+        aria-label="Universe shape formations"
+        className="glass-card snap-row"
         style={{
           position: 'absolute',
-          left: 18,
-          bottom: 18,
-          padding: '6px 8px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 4,
-          maxWidth: 650,
+          left: 16,
+          bottom: 16,
+          right: 210,
+          maxWidth: 'fit-content',
+          padding: 4,
+          borderRadius: 999,
           zIndex: 12,
         }}
       >
@@ -134,24 +134,25 @@ export const UniverseView: React.FC<UniverseViewProps> = ({
             key={m.id}
             type="button"
             className={`pill-tab ${settings.shapeMode === m.id ? 'is-active' : ''}`}
-            style={{ fontSize: 11, padding: '4px 9px' }}
+            aria-pressed={settings.shapeMode === m.id}
+            style={{ fontSize: 11.5, padding: '5px 11px' }}
             onClick={() => onSelectShapeMode(m.id)}
           >
             {m.label}
           </button>
         ))}
-      </div>
+      </nav>
 
-      {/* Bottom-right telemetry counter (placed above FloatingAIOverlay or top-right) */}
+      {/* Top-right monospace telemetry HUD */}
       <div
         className="glass-card mono"
         style={{
           position: 'absolute',
-          right: 20,
-          top: 16,
+          right: 16,
+          top: 14,
           padding: '6px 12px',
           fontSize: 11.5,
-          color: '#D4D4D8',
+          color: 'var(--text-secondary)',
           zIndex: 12,
           display: 'flex',
           alignItems: 'center',
@@ -162,8 +163,19 @@ export const UniverseView: React.FC<UniverseViewProps> = ({
           {nodeCount.toLocaleString()} nodes · {edgeCount.toLocaleString()} edges ·{' '}
           {DEFAULT_PARTICLE_COUNT.toLocaleString()} particles
         </span>
-        <span style={{ color: '#34D399' }}>{fps} FPS</span>
-        {building && <span style={{ color: '#FBBF24' }}>Generating…</span>}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--accent-emerald)' }}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: 999,
+              background: 'var(--accent-emerald)',
+            }}
+          />
+          {fps} FPS
+        </span>
+        {building && <span style={{ color: 'var(--accent-gold)' }}>Indexing…</span>}
       </div>
 
       {hoveredNote && (
@@ -171,8 +183,8 @@ export const UniverseView: React.FC<UniverseViewProps> = ({
           className="glass-card-strong"
           style={{
             position: 'fixed',
-            left: hoveredNote.x + 14,
-            top: hoveredNote.y + 14,
+            left: Math.min(window.innerWidth - 280, hoveredNote.x + 14),
+            top: Math.min(window.innerHeight - 90, hoveredNote.y + 14),
             padding: '8px 12px',
             pointerEvents: 'none',
             zIndex: 40,
@@ -180,7 +192,7 @@ export const UniverseView: React.FC<UniverseViewProps> = ({
           }}
         >
           <div style={{ fontWeight: 600, fontSize: 12.5 }}>{hoveredNote.note.title}</div>
-          <div className="mono" style={{ fontSize: 10.5, color: '#A1A1AA', marginTop: 2 }}>
+          <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
             {hoveredNote.note.folder} · {hoveredNote.note.wordCount} words
           </div>
         </div>

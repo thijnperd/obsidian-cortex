@@ -114,68 +114,98 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', height: '100%' }}>
-      <div style={{ borderRight: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'rgba(12,12,17,0.7)' }}>
-        <div style={{ padding: 10, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <div
+        className="reading-surface"
+        style={{
+          borderRight: '1px solid var(--glass-border)',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
+        <div style={{ padding: 10, borderBottom: '1px solid var(--glass-border)' }}>
           <input
             className="input-dark"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter notes by title or #tag…"
+            aria-label="Filter notes"
           />
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {filteredNotes.map((n) => {
-            const active = n.id === activeId;
-            return (
-              <button
-                key={n.id}
-                type="button"
-                onClick={() => onSelectNote(n.id)}
-                style={{
-                  padding: '9px 10px',
-                  borderRadius: 10,
-                  border: active ? '1px solid rgba(255,255,255,0.18)' : '1px solid transparent',
-                  background: active ? 'rgba(255,255,255,0.08)' : 'transparent',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  color: '#F4F4F5',
-                }}
-              >
-                <div style={{ fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {n.title}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 3 }}>
-                  <span style={{ fontSize: 10.5, color: '#71717A' }}>{n.folder}</span>
-                  <span className="mono" style={{ fontSize: 10, color: '#71717A' }}>{n.wordCount}w</span>
-                </div>
-              </button>
-            );
-          })}
+          {filteredNotes.length === 0 ? (
+            <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
+              No notes match “{filter}”.
+            </div>
+          ) : (
+            filteredNotes.map((n) => {
+              const active = n.id === activeId;
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  aria-current={active ? 'true' : undefined}
+                  onClick={() => onSelectNote(n.id)}
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: active ? '1px solid var(--glass-border-strong)' : '1px solid transparent',
+                    background: active ? 'rgba(255,255,255,0.08)' : 'transparent',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <div style={{ fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {n.title}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 3 }}>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{n.folder}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{n.wordCount}w</span>
+                  </div>
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      {/* Opaque reading/editing studio */}
+      <div className="reading-surface" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {note ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '10px 16px',
+                borderBottom: '1px solid var(--glass-border)',
+              }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                 <span className="badge-mono">{note.folder}</span>
                 <span style={{ fontWeight: 600, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {note.title}
                 </span>
-                <span className="mono" style={{ fontSize: 11, color: dirty ? '#FBBF24' : '#71717A' }}>
-                  {saving ? 'Saving…' : dirty ? 'Modified' : 'Saved'}
+                <span className="mono" style={{ fontSize: 11, color: dirty ? 'var(--accent-gold)' : 'var(--text-muted)' }}>
+                  {saving ? 'Saving…' : dirty ? 'Unsaved' : 'Saved'}
                 </span>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.04)', padding: 2, borderRadius: 999 }}>
+                <div
+                  role="group"
+                  aria-label="Editor mode"
+                  style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.04)', padding: 2, borderRadius: 999 }}
+                >
                   {(['edit', 'split', 'read'] as EditorMode[]).map((m) => (
                     <button
                       key={m}
                       type="button"
                       className={`pill-tab ${mode === m ? 'is-active' : ''}`}
-                      style={{ textTransform: 'capitalize', padding: '3px 10px', fontSize: 11 }}
+                      aria-pressed={mode === m}
+                      style={{ textTransform: 'capitalize', padding: '4px 11px', fontSize: 11.5 }}
                       onClick={() => setMode(m)}
                     >
                       {m}
@@ -184,33 +214,34 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  className="btn-glass"
-                  style={{ padding: '5px 9px' }}
+                  className="btn-icon"
                   onClick={() => void window.cortex.vault.togglePin(note.id, !isPinned)}
+                  aria-label={isPinned ? 'Unpin note' : 'Pin note'}
+                  aria-pressed={isPinned}
                   title={isPinned ? 'Unpin note' : 'Pin note'}
                 >
-                  <Pin size={13} style={{ color: isPinned ? '#FBBF24' : '#A1A1AA' }} />
+                  <Pin size={14} style={{ color: isPinned ? 'var(--accent-gold)' : 'currentColor' }} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  className="btn-glass"
-                  style={{ padding: '5px 9px' }}
+                  className="btn-icon"
                   onClick={() => onLocateInUniverse(note.id)}
+                  aria-label="Locate note in 3D Universe"
                   title="Locate in Universe"
                 >
-                  <Sparkles size={13} />
+                  <Sparkles size={14} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  className="btn-glass"
-                  style={{ padding: '5px 9px' }}
+                  className="btn-icon"
                   onClick={() => void window.cortex.vault.revealNote(note.id)}
+                  aria-label="Reveal file in Windows Explorer"
                   title="Reveal in Windows Explorer"
                 >
-                  <ExternalLink size={13} />
+                  <ExternalLink size={14} aria-hidden="true" />
                 </button>
-                <button type="button" className="btn-pill-white" style={{ padding: '5px 11px' }} onClick={() => void handleSave()}>
-                  <Save size={12} />
+                <button type="button" className="btn-pill-white" style={{ padding: '5px 12px' }} onClick={() => void handleSave()}>
+                  <Save size={12} aria-hidden="true" />
                   <span>Save</span>
                 </button>
               </div>
@@ -231,18 +262,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     setDraft(e.target.value);
                     setDirty(true);
                   }}
+                  aria-label="Markdown source editor"
                   spellCheck={false}
                   style={{
                     width: '100%',
                     height: '100%',
-                    padding: '18px 20px',
+                    padding: '20px 24px',
                     background: 'transparent',
                     border: 'none',
-                    borderRight: mode === 'split' ? '1px solid rgba(255,255,255,0.08)' : 'none',
-                    color: '#E4E4E7',
+                    borderRight: mode === 'split' ? '1px solid var(--glass-border)' : 'none',
+                    color: 'var(--text-primary)',
                     fontFamily: 'var(--font-mono)',
                     fontSize: 12.5,
-                    lineHeight: 1.65,
+                    lineHeight: 1.7,
                     resize: 'none',
                     outline: 'none',
                   }}
@@ -253,17 +285,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 <div
                   onClick={handlePreviewClick}
                   style={{
-                    padding: '20px 26px',
+                    padding: '24px 32px',
                     overflowY: 'auto',
-                    color: '#D4D4D8',
-                    fontSize: 13.5,
-                    lineHeight: 1.7,
                   }}
                 >
                   {note.tags.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
                       {note.tags.map((t) => (
-                        <span key={t} className="badge-mono" style={{ color: '#38BDF8' }}>
+                        <span key={t} className="badge-mono" style={{ color: 'var(--accent-sky)' }}>
                           #{t}
                         </span>
                       ))}
@@ -271,11 +300,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   )}
                   <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: renderedHtml }} />
 
-                  {note.backlinks.length > 0 && (
-                    <div style={{ marginTop: 28, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: '#71717A', textTransform: 'uppercase', marginBottom: 8 }}>
-                        Backlinks ({note.backlinks.length})
+                  <div style={{ marginTop: 32, paddingTop: 16, borderTop: '1px solid var(--glass-border)' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 8 }}>
+                      Backlinks ({note.backlinks.length})
+                    </div>
+                    {note.backlinks.length === 0 ? (
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        No backlinks yet — notes that link here with [[{note.title}]] will appear here.
                       </div>
+                    ) : (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {note.backlinks.map((bId) => (
                           <button
@@ -289,14 +322,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           </button>
                         ))}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
             </div>
           </>
         ) : (
-          <div style={{ margin: 'auto', color: '#71717A' }}>Select or create a Markdown note.</div>
+          <div style={{ margin: 'auto', color: 'var(--text-muted)' }}>Select or create a Markdown note.</div>
         )}
       </div>
     </div>
