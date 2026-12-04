@@ -2,7 +2,13 @@
 /demo
 /demo-dnd
 /dist
+/dist-app
+/dist-electron
+/node_modules
 /artifacts
+*.db
+*.db-wal
+*.db-shm
 .DS_Store
 *.tmp
 server.log
