@@ -345,9 +345,16 @@ for updates** in About. Uncheck **Check for updates automatically on launch** in
 Vault settings → About to opt out, or start with `--offline` (or
 `CORTEX_OFFLINE=1`) to block all outbound requests. The Windows path downloads the
 installer, verifies it against that release's `SHA256SUMS.txt`, runs it and
-reopens Cortex; it never installs a build whose checksum does not match. macOS
-and Linux open the release page, because replacing a running Unix binary safely
+reopens Cortex; it never installs a build whose checksum does not match.
+macOS and Linux open the release page, because replacing a running Unix binary safely
 needs its own mechanism.
+
+**Update channel** in Vault settings → About chooses which product line this
+install follows: **Cortex 2 — classic** stays on the 2.x releases, **AI
+Notebook** follows 3.x and later. The choice is stored locally and applies to
+both the check and the installer, so a 2.x install never jumps to 3.x unless you
+pick that channel. Switching back does not downgrade an installed 3.x build;
+reinstall 2.x from its release page if you want it.
 
 One process owns the server, the window and (on Windows and macOS) the tray. It
 starts in the background, so the terminal comes back and closing it changes

@@ -970,15 +970,26 @@ async fn api_about(State(state): State<AppState>) -> Response {
     )
 }
 
-async fn api_update(State(state): State<AppState>) -> Response {
+#[derive(Debug, Deserialize)]
+struct UpdateQuery {
+    channel: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct InstallRequest {
+    channel: Option<String>,
+}
+
+async fn api_update(State(state): State<AppState>, Query(query): Query<UpdateQuery>) -> Response {
+    let channel = update::Channel::from_value(query.channel.as_deref());
     if state.config.offline {
         return json_response(
             StatusCode::OK,
-            serde_json::to_string(&update::Check::disabled()).unwrap_or_default(),
+            serde_json::to_string(&update::Check::disabled(channel)).unwrap_or_default(),
         );
     }
     if let Some((checked, info)) = state.update.read().await.clone() {
-        if checked.elapsed() < UPDATE_TTL {
+        if checked.elapsed() < UPDATE_TTL && info.channel == channel.as_str() {
             return json_response(
                 StatusCode::OK,
                 serde_json::to_string(&info).unwrap_or_default(),
@@ -986,9 +997,11 @@ async fn api_update(State(state): State<AppState>) -> Response {
         }
     }
     // curl is blocking; GitHub must never stall the app's own event loop.
-    let info = tokio::task::spawn_blocking(update::check)
+    let info = tokio::task::spawn_blocking(move || update::check(channel))
         .await
-        .unwrap_or_else(|_| update::Check::failed("The update check stopped unexpectedly"));
+        .unwrap_or_else(|_| {
+            update::Check::failed("The update check stopped unexpectedly", channel)
+        });
     *state.update.write().await = Some((Instant::now(), info.clone()));
     json_response(
         StatusCode::OK,
@@ -996,7 +1009,11 @@ async fn api_update(State(state): State<AppState>) -> Response {
     )
 }
 
-async fn api_install_update(State(state): State<AppState>, headers: HeaderMap) -> Response {
+async fn api_install_update(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
     if let Some(rejection) = begin_admin(&state, &headers).await {
         return rejection;
     }
@@ -1010,7 +1027,9 @@ async fn api_install_update(State(state): State<AppState>, headers: HeaderMap) -
             .to_string(),
         );
     }
-    let result = tokio::task::spawn_blocking(update::install).await;
+    let request: InstallRequest = serde_json::from_str(&body).unwrap_or_default();
+    let channel = update::Channel::from_value(request.channel.as_deref());
+    let result = tokio::task::spawn_blocking(move || update::install(channel)).await;
     match result {
         Ok(Ok(message)) => json_response(
             StatusCode::OK,

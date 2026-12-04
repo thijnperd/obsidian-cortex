@@ -28,10 +28,46 @@ const FEED_URL: &str = "https://github.com/thijnperd/obsidian-cortex/releases.at
 #[cfg(windows)]
 const DOWNLOAD_BASE: &str = "https://github.com/thijnperd/obsidian-cortex/releases/download";
 
+/// Which release line this install follows.
+///
+/// Both products ship from this repository, so a channel is a filter on the
+/// major version, not a second feed: `classic` is 2.x, `notebook` is 3.x and
+/// later. Nothing here upgrades a user silently across that line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    Classic,
+    Notebook,
+}
+
+impl Channel {
+    pub fn from_value(value: Option<&str>) -> Channel {
+        match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+            Some("notebook") | Some("ai") | Some("3") => Channel::Notebook,
+            _ => Channel::Classic,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Channel::Classic => "classic",
+            Channel::Notebook => "notebook",
+        }
+    }
+
+    fn accepts(self, version: &Semver) -> bool {
+        match self {
+            Channel::Classic => version.major == 2,
+            Channel::Notebook => version.major >= 3,
+        }
+    }
+}
+
 /// The JSON the browser sees.
 #[derive(Debug, Clone, Serialize)]
 pub struct Check {
     pub current: String,
+    pub channel: String,
     pub latest: Option<String>,
     pub available: bool,
     pub url: Option<String>,
@@ -41,9 +77,10 @@ pub struct Check {
 }
 
 impl Check {
-    pub fn failed(message: impl Into<String>) -> Check {
+    pub fn failed(message: impl Into<String>, channel: Channel) -> Check {
         Check {
             current: version::VERSION.to_string(),
+            channel: channel.as_str().to_string(),
             latest: None,
             available: false,
             url: None,
@@ -53,9 +90,10 @@ impl Check {
         }
     }
 
-    pub fn disabled() -> Check {
+    pub fn disabled(channel: Channel) -> Check {
         Check {
             current: version::VERSION.to_string(),
+            channel: channel.as_str().to_string(),
             latest: None,
             available: false,
             url: None,
@@ -100,7 +138,7 @@ impl Semver {
 }
 
 /// Newest stable tag in a release Atom feed, with its release page.
-fn latest_from_feed(feed: &str) -> Option<(Semver, String)> {
+fn latest_from_feed(feed: &str, channel: Channel) -> Option<(Semver, String)> {
     let mut best: Option<(Semver, String)> = None;
     for line in feed.lines() {
         let Some(href) = link_href(line) else {
@@ -112,6 +150,9 @@ fn latest_from_feed(feed: &str) -> Option<(Semver, String)> {
         let Some(version) = parse_version(tag) else {
             continue;
         };
+        if !channel.accepts(&version) {
+            continue;
+        }
         if best.as_ref().is_none_or(|(current, _)| version > *current) {
             best = Some((version, href.to_string()));
         }
@@ -127,18 +168,19 @@ fn link_href(line: &str) -> Option<&str> {
 }
 
 /// Read the release feed. Any failure is reported, never guessed around.
-pub fn check() -> Check {
+pub fn check(channel: Channel) -> Check {
     let feed = match curl(FEED_URL) {
         Ok(feed) => feed,
-        Err(error) => return Check::failed(error),
+        Err(error) => return Check::failed(error, channel),
     };
-    let Some((latest, url)) = latest_from_feed(&feed) else {
-        return Check::failed("No stable release found");
+    let Some((latest, url)) = latest_from_feed(&feed, channel) else {
+        return Check::failed("No stable release found", channel);
     };
     let current = parse_version(version::VERSION);
     let available = current.is_none_or(|current| latest > current);
     Check {
         current: version::VERSION.to_string(),
+        channel: channel.as_str().to_string(),
         latest: Some(latest.text()),
         available,
         url: Some(url),
@@ -152,17 +194,18 @@ pub fn check() -> Check {
 ///
 /// Only Windows has an installer to run. Everywhere else the UI opens the
 /// release download instead of pretending an archive can update a live binary.
-pub fn install() -> Result<String, String> {
+pub fn install(channel: Channel) -> Result<String, String> {
     #[cfg(not(windows))]
     {
+        let _ = channel;
         Err("Cortex updates from the release download on this platform".to_string())
     }
 
     #[cfg(windows)]
     {
         let feed = curl(FEED_URL)?;
-        let (latest, _) =
-            latest_from_feed(&feed).ok_or_else(|| "no stable release was found".to_string())?;
+        let (latest, _) = latest_from_feed(&feed, channel)
+            .ok_or_else(|| "no stable release was found on this channel".to_string())?;
         if parse_version(version::VERSION).is_some_and(|current| latest <= current) {
             return Err("Cortex is already up to date".to_string());
         }
@@ -384,17 +427,30 @@ mod tests {
     }
 
     #[test]
-    fn feed_picks_the_newest_stable_tag() {
+    fn feed_picks_the_newest_stable_tag_per_channel() {
         let feed = r#"<?xml version="1.0"?>
 <feed>
   <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/latest"/></entry>
-  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v0.7.0"/></entry>
-  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v0.10.0"/></entry>
-  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v0.11.0-beta.1"/></entry>
+  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v2.4.0"/></entry>
+  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v2.5.1"/></entry>
+  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v3.0.0"/></entry>
+  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v3.0.1-beta.1"/></entry>
+  <entry><link rel="alternate" type="text/html" href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v4.0.0"/></entry>
 </feed>"#;
-        let (version, url) = latest_from_feed(feed).unwrap();
-        assert_eq!(version.text(), "0.10.0");
-        assert!(url.ends_with("/releases/tag/v0.10.0"));
+        let (classic, url) = latest_from_feed(feed, Channel::Classic).unwrap();
+        assert_eq!(classic.text(), "2.5.1");
+        assert!(url.ends_with("/releases/tag/v2.5.1"));
+        let (notebook, _) = latest_from_feed(feed, Channel::Notebook).unwrap();
+        assert_eq!(notebook.text(), "4.0.0");
+    }
+
+    #[test]
+    fn channel_parsing_defaults_to_classic() {
+        assert_eq!(Channel::from_value(None), Channel::Classic);
+        assert_eq!(Channel::from_value(Some("classic")), Channel::Classic);
+        assert_eq!(Channel::from_value(Some("notebook")), Channel::Notebook);
+        assert_eq!(Channel::from_value(Some("AI")), Channel::Notebook);
+        assert_eq!(Channel::from_value(Some("something")), Channel::Classic);
     }
 
     #[cfg(windows)]
@@ -424,10 +480,11 @@ mod tests {
 
     #[test]
     fn disabled_reports_offline_without_available_update() {
-        let check = Check::disabled();
+        let check = Check::disabled(Channel::Classic);
         assert!(check.disabled);
         assert!(!check.available);
         assert!(!check.can_install);
+        assert_eq!(check.channel, "classic");
         assert!(check.error.is_some());
     }
 }

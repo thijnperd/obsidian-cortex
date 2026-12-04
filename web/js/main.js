@@ -146,6 +146,7 @@ const els = {
   settingsMcpStatus: document.getElementById('settings-mcp-status'),
   settingsAbout: document.getElementById('settings-about'),
   settingsAutoUpdate: document.getElementById('settings-auto-update'),
+  settingsUpdateChannel: document.getElementById('settings-update-channel'),
   settingsUpdate: document.getElementById('settings-update'),
   settingsTheme: document.getElementById('settings-theme'),
   settingsThemeSystem: document.getElementById('settings-theme-system'),
@@ -1232,6 +1233,15 @@ function wire() {
   els.settingsMcpTest.addEventListener('click', testMcp);
   els.settingsMcpConfig.addEventListener('click', copyMcpConfig);
   els.settingsUpdate.addEventListener('click', () => checkForUpdates({ manual: true }));
+  if (els.settingsUpdateChannel) {
+    els.settingsUpdateChannel.value = updateChannel();
+    els.settingsUpdateChannel.addEventListener('change', () => {
+      const channel = els.settingsUpdateChannel.value === 'notebook' ? 'notebook' : 'classic';
+      prefs.set('cortex.update.channel', channel);
+      state.update = null;
+      checkForUpdates({ manual: true });
+    });
+  }
   if (els.settingsAutoUpdate) {
     els.settingsAutoUpdate.addEventListener('change', () => {
       const enabled = Boolean(els.settingsAutoUpdate.checked);
@@ -2542,9 +2552,16 @@ function renderAbout() {
   if (els.settingsUpdate) {
     els.settingsUpdate.disabled = Boolean(about.offline);
   }
+  if (els.settingsUpdateChannel) {
+    els.settingsUpdateChannel.disabled = Boolean(about.offline);
+  }
 }
 
 /* ---------- updates ---------- */
+
+const updateChannel = () =>
+  prefs.get('cortex.update.channel', 'classic') === 'notebook' ? 'notebook' : 'classic';
+const updateLabel = (channel) => (channel === 'notebook' ? 'AI Notebook' : 'Cortex');
 
 async function checkForUpdates({ manual = false } = {}) {
   if (!state.live) {
@@ -2556,16 +2573,21 @@ async function checkForUpdates({ manual = false } = {}) {
     return;
   }
   try {
-    const info = await api.updateInfo();
+    const channel = updateChannel();
+    const info = await api.updateInfo(channel);
     state.update = info;
     renderAbout();
     if (info.disabled) {
       if (manual) ui.toast(info.error || 'Offline mode is enabled; update checks are disabled');
     } else if (info.available) {
       showUpdateBanner(info);
-      if (manual) ui.toast(`Cortex ${info.latest} is available`);
+      if (manual) ui.toast(`${updateLabel(channel)} ${info.latest} is available`);
     } else if (manual) {
-      ui.toast(info.error ? `Could not check for updates: ${info.error}` : 'Cortex is up to date');
+      ui.toast(
+        info.error
+          ? `Could not check for updates: ${info.error}`
+          : `${updateLabel(channel)} is up to date`,
+      );
     }
   } catch (error) {
     if (manual) ui.toast(error.message || 'Could not check for updates');
@@ -2574,7 +2596,7 @@ async function checkForUpdates({ manual = false } = {}) {
 
 function showUpdateBanner(info) {
   if (prefs.get('cortex.update.dismissed', '') === info.latest) return;
-  els.updateText.textContent = `Cortex ${info.latest} is available`;
+  els.updateText.textContent = `${updateLabel(info.channel || updateChannel())} ${info.latest} is available`;
   els.updateAction.textContent = info.can_install ? 'Update' : 'Download';
   els.updateAction.hidden = false;
   els.updateClose.hidden = false;
@@ -2595,14 +2617,16 @@ async function installUpdate() {
     if (url) window.open(url, '_blank', 'noopener');
     return;
   }
+  const channel = info.channel || updateChannel();
+  const label = updateLabel(channel);
   const confirmed = window.confirm(
-    `Install Cortex ${info.latest} now?\n\nCortex will close and reopen when the installer finishes.`,
+    `Install ${label} ${info.latest} now?\n\nCortex will close and reopen when the installer finishes.`,
   );
   if (!confirmed) return;
   els.updateAction.disabled = true;
-  els.updateText.textContent = `Downloading Cortex ${info.latest}…`;
+  els.updateText.textContent = `Downloading ${label} ${info.latest}…`;
   try {
-    const result = await api.installUpdate();
+    const result = await api.installUpdate(channel);
     els.updateText.textContent = result.message || 'Installing…';
     els.updateAction.hidden = true;
     els.updateClose.hidden = true;

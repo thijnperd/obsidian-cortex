@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — update channel
+
+- **Choose the product line in About:** Vault settings → About now has an **Update channel** choice between **Cortex 2 — classic (2.x)** and **AI Notebook (3.x)**. The preference is stored locally and passed to both the release check and the Windows installer, so a 2.x install no longer jumps to 3.x by default. The server filters the same release feed by major version and caches each channel separately.
+- **Install still checks the write guard first:** the update installer reads its JSON body after the `x-cortex`/same-origin check, so an unauthenticated POST is rejected as forbidden rather than failing body parsing.
+
 ## 2.5.1 — Notes Studio keeps unsaved edits when the open note is reopened
 
 - **No more lost edits on re-open:** clicking the note that is already open (its list card, its tab, or a history entry) refetched it and reset the draft, so a load that finished mid-edit replaced what had been typed and the next save wrote the pre-edit text. `openNote()` now skips that refetch while the note on screen has unsaved work, and re-checks after the fetch so a load landing after the first keystroke cannot overwrite the draft.
