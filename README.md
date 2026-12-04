@@ -7,20 +7,20 @@
 <p align="center"><strong>Your notes, as a brain.</strong></p>
 
 <p align="center">
-  <a href="https://thijnperd.github.io/obsidian-cortex/demo/?view=brain">
+  <a href="https://thijnperd.github.io/obsidian-cortex/notebook/?view=brain">
     <img src="docs/screenshots/medium/02-brain.jpg" width="100%" alt="Screenshot of Cortex's Brain view: a translucent cortical surface with folder clusters, note stars and links drawn as fibre tracts">
   </a>
 </p>
 
-<p align="center"><em>The Brain view of a 328-note vault: 557 links on one cortical surface.</em></p>
+<p align="center"><em>The Brain view of the 332-note demo vault: 581 links on one cortical surface.</em></p>
 
 <p align="center">
-  <a href="https://thijnperd.github.io/obsidian-cortex/"><strong>Visit the product page</strong></a> ·
-  <a href="https://thijnperd.github.io/obsidian-cortex/demo/?view=brain"><strong>Open the live demo</strong></a> — 332 notes, opens in the Brain, no install.
+  <a href="https://thijnperd.github.io/obsidian-cortex/notebook/?view=brain"><strong>Open the AI Notebook demo</strong></a> — 332 notes, opens in the Brain, no install ·
+  <a href="https://thijnperd.github.io/obsidian-cortex/"><strong>Cortex 2.x</strong></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/thijnperd/obsidian-cortex/releases"><img alt="Version 3.0.1" src="https://img.shields.io/badge/version-3.0.1-ffd9a0?style=flat-square&amp;labelColor=0a0b0d"></a>
+  <a href="https://github.com/thijnperd/obsidian-cortex/releases/tag/v3.0.1"><img alt="Version 3.0.1" src="https://img.shields.io/badge/version-3.0.1-ffd9a0?style=flat-square&amp;labelColor=0a0b0d"></a>
   <img alt="Licensed MIT" src="https://img.shields.io/badge/license-MIT-ffd9a0?style=flat-square&amp;labelColor=0a0b0d">
   <img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-101216?style=flat-square&amp;labelColor=0a0b0d">
 </p>
@@ -37,14 +37,25 @@ On Windows and macOS it is a desktop app: a WebView2 or WKWebView window with a
 tray icon and no browser profile behind it. On Linux it serves the UI to your
 browser and the binary stays self-contained.
 
-No account, no cloud, no database, no model required. Your files stay where they
-are; deleting the folder is the uninstall.
+The Rust Cortex app needs no account, no cloud, no database and no model. Your
+files stay where they are; deleting the folder is the uninstall.
 
 **Most tools help you collect. Cortex compares your sources and keeps the reasoning.**
 
+## Two lines, one repository
+
+This branch is the **3.x / AI Notebook** line. `main` is **Cortex 2.x**, the
+classic six-view app: its demo is the site root and its rolling build is
+`latest-2`. This branch publishes `v3.*` version tags and never updates the
+Pages site or `latest-2`. The ownership rules are in
+[docs/branch-policy.md](docs/branch-policy.md).
+
+- [Cortex 2.x demo](https://thijnperd.github.io/obsidian-cortex/)
+- [AI Notebook demo](https://thijnperd.github.io/obsidian-cortex/notebook/)
+
 ## Astrocortex: the desktop workspace
 
-The repository also contains **Astrocortex**, a Windows desktop app built on the
+This line also carries **Astrocortex**, a Windows desktop app built on the
 same local-first idea: an Electron window over a folder of Markdown, with a
 voice-first AI hub, a calendar, mail and a daily journal around it. It opens
 Obsidian vaults in place; nothing is uploaded and no account is needed.
@@ -96,7 +107,7 @@ The screenshots above are rendered from the app's seeded demo vault: 113 notes,
 419 links and 13 folders. Windows is the supported desktop target; the Rust
 binary below remains the cross-platform way to serve or export a vault.
 
-## Install Cortex
+## Install Cortex 3.x
 
 | Platform | File |
 | --- | --- |
@@ -104,9 +115,12 @@ binary below remains the cross-platform way to serve or export a vault.
 | macOS (Apple silicon) | `Cortex.app` inside `cortex-macos-arm64.tar.gz` |
 | Linux x86-64 | `cortex-linux-x86_64.tar.gz` |
 
-Download from [Releases](https://github.com/thijnperd/obsidian-cortex/releases).
-`SHA256SUMS.txt` is attached to every release. The Windows installer is per
-user, needs no admin rights, and adds a Start Menu entry and an uninstaller.
+Download the 3.x builds from the
+[v3.0.1 release](https://github.com/thijnperd/obsidian-cortex/releases/tag/v3.0.1)
+or a later `v3.*` tag. `SHA256SUMS.txt` is attached to every release. These
+installers are the Rust Cortex binary; Astrocortex has no signed installer yet
+(build it from source above). The Windows installer is per user, needs no admin
+rights, and adds a Start Menu entry and an uninstaller.
 
 The executable is unsigned, so SmartScreen shows *Windows protected your PC* on
 first run: **More info → Run anyway**. The longer walk through, including
@@ -439,8 +453,13 @@ npm ci && npm test        # desktop app: typecheck, Vitest, bundles
 `crates/core` is pure logic: parse, index, layout, search, synthesis.
 `crates/server` is axum plus the embedded `web/` UI, hand-written WebGL2 with no
 build step. CI runs the Rust checks, JS unit tests, and a Playwright headless
-smoke test on Linux and publishes the static export to the
-[live demo](https://thijnperd.github.io/obsidian-cortex/).
+smoke test on Linux. The Pages job on `main` publishes both demos: `/` (2.x) and
+[`/notebook/`](https://thijnperd.github.io/obsidian-cortex/notebook/) (this line).
+The workflow in this branch triggers only on `main` and pull requests, so a
+direct push here deploys nothing.
+
+The two lines and their deploy ownership are recorded in
+[docs/branch-policy.md](docs/branch-policy.md).
 
 The desktop app is `src/` (React renderer), `electron/` (main process, IPC,
 SQLite and vault engine) and `app-tests/`. CI typechecks it, runs its Vitest
