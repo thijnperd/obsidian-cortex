@@ -1,3 +1,6 @@
+# Branch policy (docs/branch-policy.md): this workflow runs on main only.
+# The AI Notebook branch has its own check-only workflow and must never deploy
+# Pages or a release; main owns the public site and the rolling download.
 name: ci
 
 on:
@@ -95,12 +98,18 @@ jobs:
           retention-days: 14
 
   pages:
-    name: demo → github pages
+    name: demo → github pages (classic + notebook)
     needs: [check, smoke]
-    # Pages builds from Actions, so every push to main refreshes the live demo.
+    # Branch policy (docs/branch-policy.md): main owns the Pages site, but it
+    # publishes BOTH lines in one artifact — / is Cortex 2.x, /notebook/ is the
+    # AI Notebook. A push to either branch therefore cannot delete the other
+    # demo; the next deploy rebuilds both from their branch tips.
     if: >-
       github.ref == 'refs/heads/main'
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -111,19 +120,33 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: classic
+      - uses: actions/checkout@v4
+        with:
+          ref: obsidian-cortex-ai-notebook
+          path: notebook
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Seed demo vault
-        run: cargo run --release -p cortex --locked -- seed-demo demo
-      - name: Assemble landing site and live demo
+        with:
+          workspaces: |
+            classic -> target
+            notebook -> target
+      - name: Seed classic demo
+        run: cargo run --release -p cortex --locked --manifest-path classic/Cargo.toml -- seed-demo classic-demo
+      - name: Assemble landing site and classic demo
         run: |
           mkdir -p dist/screenshots
-          cp -r site/. dist/
-          cp web/favicon.ico web/favicon.svg web/logo.svg web/apple-touch-icon.png dist/
-          cp assets/social-preview.jpg dist/social-preview.jpg
-          cp docs/screenshots/medium/*.jpg dist/screenshots/
-          cp docs/screenshots/v1-decision-trail.jpg dist/screenshots/decision-trail.jpg
-          cargo run --release -p cortex --locked -- export demo --out dist/demo --title "Cortex Demo"
+          cp -r classic/site/. dist/
+          cp classic/web/favicon.ico classic/web/favicon.svg classic/web/logo.svg classic/web/apple-touch-icon.png dist/
+          cp classic/assets/social-preview.jpg dist/social-preview.jpg
+          cp classic/docs/screenshots/medium/*.jpg dist/screenshots/
+          cp classic/docs/screenshots/v1-decision-trail.jpg dist/screenshots/decision-trail.jpg
+          cargo run --release -p cortex --locked --manifest-path classic/Cargo.toml -- export classic-demo --out dist/demo --title "Cortex Demo"
+      - name: Seed and export notebook demo
+        run: |
+          cargo run --release -p cortex --locked --manifest-path notebook/Cargo.toml -- seed-demo notebook-demo
+          cargo run --release -p cortex --locked --manifest-path notebook/Cargo.toml -- export notebook-demo --out dist/notebook --title "AI Notebook Demo"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

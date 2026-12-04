@@ -393,6 +393,11 @@ build step. CI runs the Rust checks, JS unit tests, and a Playwright headless
 smoke test on Linux and publishes the static export to the
 [live demo](https://thijnperd.github.io/obsidian-cortex/).
 
+Two product lines live here: `main` is Cortex 2.x and owns the Pages demo and
+the rolling `latest-2` download; `obsidian-cortex-ai-notebook` carries the 3.x
+line and publishes version tags only. The rules are in
+[docs/branch-policy.md](docs/branch-policy.md).
+
 ## When something is wrong
 
 ```bash

@@ -199,12 +199,17 @@ jobs:
           # macOS is missing if its runner never arrived; the tag still ships.
           fail_on_unmatched_files: false
 
-  # Every push to main refreshes one moving `latest` release, so there is always
-  # a binary to download without cutting a version tag.
+  # Every push to main refreshes one moving `latest-2` release, so there is
+  # always a 2.x binary to download without cutting a version tag. The old
+  # `latest` tag is frozen and must not be updated: it is shared history, not a
+  # channel. The AI Notebook branch publishes version tags only.
   publish-latest:
-    name: refresh the rolling latest download
+    name: refresh the rolling 2.x download (latest-2)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [build, smoke]
+    concurrency:
+      group: rolling-2
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -215,13 +220,15 @@ jobs:
         run: cd artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Cortex — latest build
+          tag_name: latest-2
+          name: Cortex 2 — latest build
           target_commitish: main
-          make_latest: true
+          # Version tags own the GitHub "Latest" badge; a rolling build must not
+          # take it from v3.x. See docs/branch-policy.md.
+          make_latest: false
           body: |
-            Rolling build of `main`. Download the archive for your platform, unpack
-            it, and run `cortex` — it opens the folder picker:
+            Rolling build of the Cortex 2.x line on `main`. Download the archive for
+            your platform, unpack it, and run `cortex` — it opens the folder picker:
 
             ```
             cortex
@@ -258,9 +265,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: gh release upload "$GITHUB_REF_NAME" cortex-macos-arm64.tar.gz --clobber
-      - name: Attach to the rolling latest
+      - name: Attach to the rolling 2.x download
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload latest cortex-macos-arm64.tar.gz --clobber
+        run: gh release upload latest-2 cortex-macos-arm64.tar.gz --clobber
