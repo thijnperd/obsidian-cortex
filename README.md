@@ -72,6 +72,12 @@ Obsidian vaults in place; nothing is uploaded and no account is needed.
 - **Search and memory:** SQLite FTS5 with optional `sqlite-vec` embeddings for
   hybrid search, plus per-vault agent memory, in a local SQLite file.
 
+<p align="center">
+  <img src="docs/screenshots/astro/05-calendar.jpg" width="100%" alt="Astrocortex Calendar: a month grid of local events with .ics import and export controls, the selected day's events, and a Journal shortcut">
+</p>
+
+<p align="center"><em>The calendar keeps local events, imports and exports <code>.ics</code>, and syncs CalDAV. A selected day opens its journal note.</em></p>
+
 ### Run the desktop app
 
 ```bash
