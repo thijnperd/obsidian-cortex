@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import type { AIProviderMode, AppSettings, UniverseShapeMode, UniverseSettings, VaultSnapshot } from '../types/ipc';
+import type {
+  AIProviderMode,
+  AppSettings,
+  BrainRenderStyle,
+  StarStyle,
+  UniverseShapeMode,
+  UniverseSettings,
+  VaultSnapshot,
+} from '../types/ipc';
 import { OptionalDownloadsPanel } from './OptionalDownloadsPanel';
 
 interface CustomizeDrawerProps {
@@ -14,6 +22,7 @@ interface CustomizeDrawerProps {
 }
 
 export const SHAPE_MODES: Array<{ id: UniverseShapeMode; label: string; subtitle: string }> = [
+  { id: 'galaxy', label: 'Galaxy', subtitle: 'Classic folder nebula clusters' },
   { id: 'planet', label: 'Planet', subtitle: 'Orbital sphere & flight routes' },
   { id: 'time-spiral', label: 'Time Spiral', subtitle: 'Chronological vortex funnel' },
   { id: 'writing-city', label: 'Writing City', subtitle: '3D density skyline towers' },
@@ -132,6 +141,63 @@ export const CustomizeDrawer: React.FC<CustomizeDrawerProps> = ({
                   );
                 })}
               </div>
+            </div>
+
+            <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Star Look</div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {(
+                    [
+                      { id: 'glow', label: 'Glow' },
+                      { id: 'anime', label: 'Anime impact' },
+                      { id: 'dots', label: 'Dots' },
+                    ] as Array<{ id: StarStyle; label: string }>
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`pill-tab ${settings.universe.starStyle === st.id ? 'is-active' : ''}`}
+                      style={{ flex: 1, fontSize: 11.5, border: '1px solid var(--glass-border)' }}
+                      onClick={() => updateUniverse({ starStyle: st.id })}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Brain Representation</div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {(
+                    [
+                      { id: 'shell', label: 'Cortical shell' },
+                      { id: 'notes', label: 'Notes form brain' },
+                      { id: 'force', label: 'Force graph' },
+                    ] as Array<{ id: BrainRenderStyle; label: string }>
+                  ).map((br) => (
+                    <button
+                      key={br.id}
+                      type="button"
+                      className={`pill-tab ${settings.universe.brainStyle === br.id ? 'is-active' : ''}`}
+                      style={{ flex: 1, fontSize: 11, padding: '5px 6px', border: '1px solid var(--glass-border)' }}
+                      onClick={() => updateUniverse({ brainStyle: br.id })}
+                    >
+                      {br.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, cursor: 'pointer' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Deep-space nebula backdrop</span>
+                <input
+                  type="checkbox"
+                  checked={settings.universe.showNebula}
+                  onChange={(e) => updateUniverse({ showNebula: e.target.checked })}
+                />
+              </label>
             </div>
 
             <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>

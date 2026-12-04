@@ -1,4 +1,4 @@
-import { buildUniverseGeometry, SHAPE_MODE_ORDER } from '../graphics/universeLayouts';
+import { ALL_FORMATIONS, buildUniverseGeometry } from '../graphics/universeLayouts';
 import type { VaultEdge, VaultFolderInfo, VaultNoteSummary } from '../types/ipc';
 
 interface WorkerRequest {
@@ -16,11 +16,14 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     payload.colors.buffer,
     payload.seeds.buffer,
     payload.elevations.buffer,
+    payload.appear.buffer,
     payload.heroColors.buffer,
+    payload.heroAppear.buffer,
     payload.routePairs.buffer,
+    payload.folderHalos.buffer,
   ];
 
-  for (const mode of SHAPE_MODE_ORDER) {
+  for (const mode of ALL_FORMATIONS) {
     transferables.push(payload.positionsByMode[mode].buffer);
     transferables.push(payload.heroPositionsByMode[mode].buffer);
   }

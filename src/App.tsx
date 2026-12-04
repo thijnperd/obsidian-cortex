@@ -12,8 +12,7 @@ import { TopBar } from './components/TopBar';
 import { CommandPalette } from './components/CommandPalette';
 import { FloatingAIOverlay } from './components/FloatingAIOverlay';
 import { CustomizeDrawer } from './components/CustomizeDrawer';
-import { UniverseView } from './views/UniverseView';
-import { BrainView } from './views/BrainView';
+import { SpatialWorkspaceView } from './views/SpatialWorkspaceView';
 import { NotesView } from './views/NotesView';
 import { AIHubView } from './views/AIHubView';
 import { MailView } from './views/MailView';
@@ -43,13 +42,16 @@ const DEFAULT_SETTINGS: AppSettings = {
   smtpPort: 587,
   caldavUrl: '',
   universe: {
-    shapeMode: 'planet',
+    shapeMode: 'galaxy',
+    starStyle: 'glow',
+    brainStyle: 'shell',
+    showNebula: true,
     movements: 0.45,
     mountains: 0.65,
-    routeOpacity: 0.35,
+    routeOpacity: 0.42,
     routeHeight: 0.42,
     particleSize: 1.15,
-    bloomIntensity: 0.72,
+    bloomIntensity: 0.82,
   },
 };
 
@@ -230,21 +232,21 @@ export const App: React.FC = () => {
       />
 
       <main className="astro-main">
-        {activeView === 'universe' && (
-          <UniverseView
+        {(activeView === 'universe' || activeView === 'brain') && (
+          <SpatialWorkspaceView
+            mode={activeView}
             snapshot={snapshot}
             settings={settings.universe}
             selectedFolder={selectedFolder}
-            onSelectShapeMode={handleChangeShapeMode}
-            onOpenNote={handleOpenNote}
-          />
-        )}
-
-        {activeView === 'brain' && (
-          <BrainView
-            snapshot={snapshot}
-            selectedFolder={selectedFolder}
             onSelectFolder={setSelectedFolder}
+            onUpdateUniverse={(patch) =>
+              void handleUpdateSettings({
+                universe: {
+                  ...settings.universe,
+                  ...patch,
+                },
+              })
+            }
             onOpenNote={handleOpenNote}
           />
         )}

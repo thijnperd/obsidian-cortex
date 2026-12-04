@@ -51,13 +51,16 @@ const DEFAULT_SETTINGS: AppSettings = {
   smtpPort: 587,
   caldavUrl: '',
   universe: {
-    shapeMode: 'planet',
+    shapeMode: 'galaxy',
+    starStyle: 'glow',
+    brainStyle: 'shell',
+    showNebula: true,
     movements: 0.45,
     mountains: 0.65,
-    routeOpacity: 0.35,
+    routeOpacity: 0.42,
     routeHeight: 0.42,
     particleSize: 1.15,
-    bloomIntensity: 0.72,
+    bloomIntensity: 0.82,
   },
 };
 

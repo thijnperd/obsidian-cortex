@@ -10,6 +10,7 @@ export type PrimaryView =
   | 'ask';
 
 export type UniverseShapeMode =
+  | 'galaxy'
   | 'planet'
   | 'time-spiral'
   | 'writing-city'
@@ -21,8 +22,14 @@ export type UniverseShapeMode =
   | 'celtic'
   | 'near-rings';
 
+export type StarStyle = 'glow' | 'anime' | 'dots';
+export type BrainRenderStyle = 'shell' | 'notes' | 'force';
+
 export interface UniverseSettings {
   shapeMode: UniverseShapeMode;
+  starStyle: StarStyle;
+  brainStyle: BrainRenderStyle;
+  showNebula: boolean;
   movements: number;
   mountains: number;
   routeOpacity: number;

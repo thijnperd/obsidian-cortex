@@ -19,11 +19,11 @@ interface TopBarProps {
 }
 
 const QUICK_SHAPES: Array<{ id: UniverseShapeMode; label: string }> = [
+  { id: 'galaxy', label: 'Galaxy' },
   { id: 'planet', label: 'Planet' },
   { id: 'time-spiral', label: 'Time Spiral' },
   { id: 'writing-city', label: 'Writing City' },
   { id: 'tree', label: 'Tree' },
-  { id: 'mountains', label: 'Mountains' },
 ];
 
 const VIEW_LABELS: Record<PrimaryView, string> = {

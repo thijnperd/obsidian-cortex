@@ -4,7 +4,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { VaultEngine, seedDemoVault } from '../electron/vault/vaultEngine';
 import { CortexDatabase } from '../electron/db/database';
-import { buildUniverseGeometry, DEFAULT_PARTICLE_COUNT, SHAPE_MODE_ORDER } from '../src/graphics/universeLayouts';
+import {
+  ALL_FORMATIONS,
+  buildUniverseGeometry,
+  DEFAULT_PARTICLE_COUNT,
+  SHAPE_MODE_ORDER,
+} from '../src/graphics/universeLayouts';
+import { decodeBrainMesh } from '../src/graphics/brainMesh';
 import { exportIcsEvents, parseIcsEvents } from '../electron/integrations/calendar';
 import { computeJournalAnalytics, getJournalEntry, saveJournalEntry } from '../electron/vault/journal';
 import { ModelDownloader } from '../electron/integrations/modelDownloader';
@@ -93,10 +99,14 @@ describe('CortexDatabase', () => {
   });
 });
 
-describe('Universe 10-Mode Geometry', () => {
-  it('generates >= 300,000 finite deterministic particles across all 10 shape modes', () => {
+describe('Universe 11-Mode + 3D Brain Geometry', () => {
+  it('decodes NIH 3D Brain mesh and generates >= 300,000 deterministic particles across galaxy, 10 shapes, and brain modes', () => {
     const dir = makeTmpDir('astro-uni-');
     try {
+      const brainMesh = decodeBrainMesh();
+      expect(brainMesh.positions.length).toBeGreaterThan(10000);
+      expect(brainMesh.indices.length).toBeGreaterThan(10000);
+
       seedDemoVault(dir);
       const vault = new VaultEngine();
       const snap = vault.openVault(dir);
@@ -105,12 +115,19 @@ describe('Universe 10-Mode Geometry', () => {
       const geomB = buildUniverseGeometry(snap.notes, snap.edges, snap.folders, DEFAULT_PARTICLE_COUNT);
 
       expect(geomA.particleCount).toBe(326_642);
-      expect(SHAPE_MODE_ORDER).toHaveLength(10);
+      expect(SHAPE_MODE_ORDER).toHaveLength(11); // galaxy + 10 Astrocortex shapes
+      expect(ALL_FORMATIONS).toContain('brain-shell');
+      expect(ALL_FORMATIONS).toContain('brain-surface');
 
-      for (const mode of SHAPE_MODE_ORDER) {
+      // Every note and particle must survive reveal animation (appear <= 0.90)
+      for (let i = 0; i < geomA.heroAppear.length; i += 1) {
+        expect(geomA.heroAppear[i]).toBeGreaterThanOrEqual(0);
+        expect(geomA.heroAppear[i]).toBeLessThanOrEqual(0.9);
+      }
+
+      for (const mode of ALL_FORMATIONS) {
         const arr = geomA.positionsByMode[mode];
         expect(arr.length).toBe(326_642 * 3);
-        // Check deterministic equality and finiteness on sampled stride
         for (let i = 0; i < arr.length; i += 997) {
           expect(Number.isFinite(arr[i])).toBe(true);
           expect(arr[i]).toBe(geomB.positionsByMode[mode][i]);
