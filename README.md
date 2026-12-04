@@ -12,7 +12,7 @@
   </a>
 </p>
 
-<p align="center"><em>The Brain view of a 328-note vault: 557 links on one cortical surface.</em></p>
+<p align="center"><em>The Brain view of the 332-note demo vault: 581 links on one cortical surface.</em></p>
 
 <p align="center">
   <a href="https://thijnperd.github.io/obsidian-cortex/"><strong>Visit the product page</strong></a> ·
@@ -40,6 +40,11 @@ browser and the binary stays self-contained.
 No account, no cloud, no database, no model required. Your files stay where they
 are; deleting the folder is the uninstall.
 
+Looking for the AI Notebook? The 3.x line lives on
+[`obsidian-cortex-ai-notebook`](https://github.com/thijnperd/obsidian-cortex/tree/obsidian-cortex-ai-notebook)
+and has its own [demo](https://thijnperd.github.io/obsidian-cortex/notebook/).
+This README documents Cortex 2.x.
+
 **Most tools help you collect. Cortex compares your sources and keeps the reasoning.**
 
 ## Install
@@ -50,9 +55,12 @@ are; deleting the folder is the uninstall.
 | macOS (Apple silicon) | `Cortex.app` inside `cortex-macos-arm64.tar.gz` |
 | Linux x86-64 | `cortex-linux-x86_64.tar.gz` |
 
-Download from [Releases](https://github.com/thijnperd/obsidian-cortex/releases).
-`SHA256SUMS.txt` is attached to every release. The Windows installer is per
-user, needs no admin rights, and adds a Start Menu entry and an uninstaller.
+Download the 2.x builds from
+[latest-2](https://github.com/thijnperd/obsidian-cortex/releases/tag/latest-2) or
+the [v2.5.1 release](https://github.com/thijnperd/obsidian-cortex/releases/tag/v2.5.1).
+`SHA256SUMS.txt` is attached to every release. The 3.x AI Notebook line publishes
+its own `v3.*` tags. The Windows installer is per user, needs no admin rights,
+and adds a Start Menu entry and an uninstaller.
 
 The executable is unsigned, so SmartScreen shows *Windows protected your PC* on
 first run: **More info → Run anyway**. The longer walk through, including
@@ -390,8 +398,8 @@ node --test tests/web.test.mjs
 `crates/core` is pure logic: parse, index, layout, search, synthesis.
 `crates/server` is axum plus the embedded `web/` UI, hand-written WebGL2 with no
 build step. CI runs the Rust checks, JS unit tests, and a Playwright headless
-smoke test on Linux and publishes the static export to the
-[live demo](https://thijnperd.github.io/obsidian-cortex/).
+smoke test on Linux, then publishes both demos from `main`: `/` (2.x) and
+[`/notebook/`](https://thijnperd.github.io/obsidian-cortex/notebook/) (3.x).
 
 Two product lines live here: `main` is Cortex 2.x and owns the Pages demo and
 the rolling `latest-2` download; `obsidian-cortex-ai-notebook` carries the 3.x
