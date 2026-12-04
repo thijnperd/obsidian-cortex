@@ -1,6 +1,6 @@
 {
   "name": "astrocortex-desktop",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
   "description": "Astrocortex — Deep-space dark-mode Obsidian PKM & voice-first agentic workspace for Windows",
   "type": "module",

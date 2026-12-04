@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1 — 3D anatomical Brain model, classic Galaxy glow & dot-flight morphing
+
+- **3D NIH Brain model restored:** Decoded the NIH Human Brain mesh (`BRAIN_MESH`) inside the Astrocortex Three.js stage with its translucent Fresnel-rimmed and raking-light cortical shell, lobe-mapped folder clusters, interior fibre tracts, and **Cortical shell**, **Notes form brain**, and **Force graph** views.
+- **Classic Galaxy glow & star looks:** Restored the glowing folder-galaxy Universe base (`galaxy`) with additive folder halos, domain-warped deep-space nebula backdrop, traveling light pulses along curved Bezier wikilink arcs, and **Glow**, **Anime impact**, and **Dots** star styles.
+- **Spiral dot-flight morphing:** Shared one persistent GPU WebGL stage across Universe and Brain so switching views or formations flies all 326,642 particles along curved 3D spiral trajectories into place, paired with a staggered birth-reveal cascade and a **Replay** button.
+
 ## 3.0.0 — Astrocortex desktop workspace & UI craft overhaul
 
 ### Astrocortex, a Windows desktop app

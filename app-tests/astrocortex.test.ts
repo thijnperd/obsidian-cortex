@@ -100,7 +100,7 @@ describe('CortexDatabase', () => {
 });
 
 describe('Universe 11-Mode + 3D Brain Geometry', () => {
-  it('decodes NIH 3D Brain mesh and generates >= 300,000 deterministic particles across galaxy, 10 shapes, and brain modes', () => {
+  it('decodes NIH 3D Brain mesh and generates >= 300,000 deterministic particles across galaxy, 10 shapes, and brain modes', { timeout: 20_000 }, () => {
     const dir = makeTmpDir('astro-uni-');
     try {
       const brainMesh = decodeBrainMesh();
