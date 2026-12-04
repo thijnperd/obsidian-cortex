@@ -113,6 +113,15 @@ for (const expected of ['## 2.1.0', '## 2.2.0', '## 2.2.1', '## 2.3.0']) {
   assert.ok(changelog.includes(expected), `CHANGELOG.md missing ${expected}`);
 }
 
+// The desktop app ships from the same tag, so its manifest must agree too.
+const pkg = JSON.parse(read('package.json'));
+assert.equal(pkg.version, version, `package.json version (${pkg.version}) does not match Cargo.toml (${version})`);
+
+// Every screenshot a README section points at has to exist in the checkout.
+for (const m of readme.matchAll(/docs\/screenshots\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png|webp)/g)) {
+  assert.ok(fs.existsSync(path.join(root, m[0])), `README.md references missing screenshot ${m[0]}`);
+}
+
 const siteHtml = read('site/index.html');
 assert.ok(siteHtml.includes(`<span class="brand-version">v${version}</span>`), `site/index.html header version out of sync (expected v${version})`);
 assert.ok(siteHtml.includes(`Cortex ${version}`), `site/index.html hero kicker out of sync (expected Cortex ${version})`);

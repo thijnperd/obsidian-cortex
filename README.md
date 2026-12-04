@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thijnperd/obsidian-cortex/releases"><img alt="Version 2.5.1" src="https://img.shields.io/badge/version-2.5.1-ffd9a0?style=flat-square&amp;labelColor=0a0b0d"></a>
+  <a href="https://github.com/thijnperd/obsidian-cortex/releases"><img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-ffd9a0?style=flat-square&amp;labelColor=0a0b0d"></a>
   <img alt="Licensed MIT" src="https://img.shields.io/badge/license-MIT-ffd9a0?style=flat-square&amp;labelColor=0a0b0d">
   <img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-101216?style=flat-square&amp;labelColor=0a0b0d">
 </p>
@@ -42,11 +42,59 @@ are; deleting the folder is the uninstall.
 
 **Most tools help you collect. Cortex compares your sources and keeps the reasoning.**
 
-## Install
+## Astrocortex: the desktop workspace
+
+The repository also contains **Astrocortex**, a Windows desktop app built on the
+same local-first idea: an Electron window over a folder of Markdown, with a
+voice-first AI hub, a calendar, mail and a daily journal around it. It opens
+Obsidian vaults in place; nothing is uploaded and no account is needed.
+
+| | |
+| --- | --- |
+| ![Notes studio: Markdown source beside the rendered note, with tags and backlinks](docs/screenshots/astro/03-notes.jpg) | ![Brain view: the vault as a force-directed graph, filtered by folder](docs/screenshots/astro/02-brain.jpg) |
+| **Notes** — Markdown source and the rendered note in one split view; frontmatter, tags and backlinks stay live. | **Brain** — the whole vault as a force-directed graph, with per-folder filters and projected labels. |
+| ![Today: mood check-in, feelings, impact factors and morning intentions](docs/screenshots/astro/04-today.jpg) | ![AI Hub: live agent, tool telemetry, calendar, weather and media](docs/screenshots/astro/06-ai-hub.jpg) |
+| **Today** — a mood check-in, feelings and impacts, and a morning/evening reflection saved to `Journal/YYYY-MM-DD.md`, with streaks and a 30-day chart. | **AI Hub** — the live agent and its tool telemetry, next to the day's calendar, weather and Windows media. |
+
+- **Nine views:** Universe, Brain, Notes, AI, Mail, Calendar, Today, Inbox and
+  Ask, with a command palette (`Ctrl K`), a sidebar toggle (`Ctrl B`) and
+  `Alt 1`–`Alt 9` to switch views.
+- **Universe:** ten deterministic formations — Planet, Time Spiral, Writing City,
+  Tree, Mountains, Orbits, Morning Star, Network Ring, Celtic and Near Rings —
+  drawn as one 326,642-particle GPU volume, with geometry built in a worker so a
+  folder stays where you learned it.
+- **Local-first AI:** a local router (Ollama) or your own Anthropic, OpenAI or
+  OpenRouter key. Optional whisper.cpp, Piper, Kokoro and Ollama downloads are
+  listed with sizes and fetched only when you ask; the browser engines are the
+  fallback.
+- **Around the vault:** month/week calendar with `.ics` import and export and
+  CalDAV sync, IMAP/SMTP mail, weather, and Windows media controls.
+- **Search and memory:** SQLite FTS5 with optional `sqlite-vec` embeddings for
+  hybrid search, plus per-vault agent memory, in a local SQLite file.
+
+### Run the desktop app
+
+```bash
+npm ci
+npm run build   # typecheck, Vite renderer -> dist-app/, Electron main -> dist-electron/
+npm start       # launches Electron
+```
+
+`npm run dev:vite` serves the renderer with hot reload on
+`http://localhost:5173`, and `npm run dev:electron` rebuilds the main and preload
+bundles on change. `npm test` runs the Vitest suites for the vault engine, SQLite
+search, the ten formations, `.ics` round-trips and journal analytics. There is no
+signed Astrocortex installer yet; build it from source with the commands above.
+
+The screenshots above are rendered from the app's seeded demo vault: 113 notes,
+419 links and 13 folders. Windows is the supported desktop target; the Rust
+binary below remains the cross-platform way to serve or export a vault.
+
+## Install Cortex
 
 | Platform | File |
 | --- | --- |
-| Windows x86-64 | `CortexSetup-2.5.1.exe`, or `cortex-windows-x86_64.zip` to run unpacked |
+| Windows x86-64 | `CortexSetup-3.0.0.exe`, or `cortex-windows-x86_64.zip` to run unpacked |
 | macOS (Apple silicon) | `Cortex.app` inside `cortex-macos-arm64.tar.gz` |
 | Linux x86-64 | `cortex-linux-x86_64.tar.gz` |
 
@@ -378,6 +426,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 node tools/check-repo.mjs
 node --test tests/web.test.mjs
+
+npm ci && npm test        # desktop app: typecheck, Vitest, bundles
 ```
 
 `crates/core` is pure logic: parse, index, layout, search, synthesis.
@@ -385,6 +435,10 @@ node --test tests/web.test.mjs
 build step. CI runs the Rust checks, JS unit tests, and a Playwright headless
 smoke test on Linux and publishes the static export to the
 [live demo](https://thijnperd.github.io/obsidian-cortex/).
+
+The desktop app is `src/` (React renderer), `electron/` (main process, IPC,
+SQLite and vault engine) and `app-tests/`. CI typechecks it, runs its Vitest
+suites and builds both bundles in the `astrocortex` job.
 
 ## When something is wrong
 
@@ -401,7 +455,7 @@ opens it, and it rotates once at 1 MiB. If `cortex` says nothing at all, run
 ## License
 
 MIT. See [LICENSE](LICENSE); security reports follow [SECURITY.md](SECURITY.md),
-and the 2.5.1 notes are in [docs/releases/v2.5.1.md](docs/releases/v2.5.1.md).
+and the 3.0.0 notes are in [docs/releases/v3.0.0.md](docs/releases/v3.0.0.md).
 The in-app icons are [Tabler Icons](https://tabler.io/icons), MIT licensed, with
 the notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

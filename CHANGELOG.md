@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.0.0 — Astrocortex desktop workspace & UI craft overhaul
+
+### Astrocortex, a Windows desktop app
+
+- **A second front door to the same vault:** `src/`, `electron/` and `app-tests/` add Astrocortex, an Electron app that opens a folder of Markdown in place and never uploads it. The Rust binary is unchanged and still serves and exports the same vaults on Windows, macOS and Linux.
+- **Nine views:** Universe, Brain, Notes, AI, Mail, Calendar, Today, Inbox and Ask, with a command palette (`Ctrl K`), a sidebar toggle (`Ctrl B`) and `Alt 1`–`Alt 9` to switch views.
+- **Universe:** ten deterministic formations — Planet, Time Spiral, Writing City, Tree, Mountains, Orbits, Morning Star, Network Ring, Celtic and Near Rings — drawn as one 326,642-particle GPU volume, with geometry built in a worker so a folder stays where you learned it.
+- **Brain:** a force-directed graph of notes and wikilinks with per-folder filters, projected labels and a note preview that opens the reader.
+- **Notes studio:** a filterable note list, Markdown source beside the rendered note, live frontmatter and tags, backlinks, autosave and pinning.
+- **AI Hub:** a local router (Ollama) or Anthropic, OpenAI and OpenRouter keys; streaming tool telemetry for nine tools (calendar, weather, mail, music, notes, tasks, search, memory, system); agent memory and an activity histogram. Optional whisper.cpp, Piper, Kokoro and Ollama models are listed with sizes and fetched only when you press the button — never on launch.
+- **Voice:** push-to-talk, or `Ctrl Shift Space` from anywhere in Windows, with whisper.cpp or the browser engine for speech-to-text and Piper, Kokoro or the browser voice for speech, plus a live FFT sphere.
+- **Today journal:** mood, feelings, impact factors and a morning/evening reflection written to `Journal/YYYY-MM-DD.md`, with streaks, a 30-day mood chart and a most-felt breakdown.
+- **Calendar, mail and the rest:** month/week calendar with local events, `.ics` import and export and CalDAV sync; IMAP/SMTP mail; Open-Meteo weather; Windows media controls through SMTC.
+- **Local search and storage:** SQLite FTS5 with optional `sqlite-vec` embeddings for hybrid search, plus agent memory and activity telemetry in a local database. The vault itself stays plain Markdown.
+- **Isolation:** the renderer reaches the main process only through a `contextBridge` API with `contextIsolation` on and `nodeIntegration` off, and every note path is resolved and validated by the vault engine.
+
+### A calmer, more accessible UI
+
+- Native `<dialog>` modals for the command palette and the calendar event editor, with Escape and backdrop dismissal and focus moved into the dialog.
+- One `:focus-visible` ring for every control, an AA-contrast ink scale (`#f5f5f7` / `#c4c4ce` / `#9494a3` on `#09090b`), and `prefers-reduced-motion` and `forced-colors` handling.
+- A compact top bar — view badge, five quick Universe formations, one folder filter chip and a single Record action.
+- The floating assistant starts as a small pill so the canvas, notes and calendar stay unobstructed, and expands only while a tool runs or the mic is live.
+- Content-first reading surfaces, tokenized spacing/radii, and a named empty state for notes without backlinks.
+
+### Docs, CI and release
+
+- The README gains an Astrocortex section with screenshots rendered from its seeded demo vault (113 notes, 419 links, 13 folders).
+- `tools/check-repo.mjs` now checks `package.json` against the workspace version and fails if the README references a screenshot that is not in the checkout.
+- `ci` and `release` each run an `astrocortex` job: renderer and main typecheck, Vitest suites, and both production bundles.
+- Version 3.0.0 across `Cargo.toml`/`Cargo.lock`, the installer, README, CHANGELOG, landing site and service-worker cache.
+
 ## 2.5.1 — Notes Studio keeps unsaved edits when the open note is reopened
 
 - **No more lost edits on re-open:** clicking the note that is already open (its list card, its tab, or a history entry) refetched it and reset the draft, so a load that finished mid-edit replaced what had been typed and the next save wrote the pre-edit text. `openNote()` now skips that refetch while the note on screen has unsaved work, and re-checks after the fetch so a load landing after the first keystroke cannot overwrite the draft.

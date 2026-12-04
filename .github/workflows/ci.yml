@@ -41,6 +41,28 @@ jobs:
       - name: Test (Web JS)
         run: node --test tests/*.test.mjs
 
+  desktop:
+    name: astrocortex (typecheck · vitest · build)
+    runs-on: ubuntu-latest
+    env:
+      # Typecheck, tests and the build never launch Electron, so CI skips the
+      # ~100 MB browser download that `npm ci` would otherwise perform.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Typecheck (renderer + main)
+        run: npm run typecheck
+      - name: Test (Vitest)
+        run: npm test
+      - name: Build (renderer + electron bundles)
+        run: npm run build
+
   smoke:
     name: web smoke (playwright)
     needs: check

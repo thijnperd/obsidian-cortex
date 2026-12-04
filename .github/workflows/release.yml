@@ -153,6 +153,27 @@ jobs:
             exit 1
           }
 
+  # The desktop app in this tag must typecheck, test and build before anything ships.
+  desktop:
+    name: astrocortex (typecheck · vitest · build)
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Typecheck (renderer + main)
+        run: npm run typecheck
+      - name: Test (Vitest)
+        run: npm test
+      - name: Build (renderer + electron bundles)
+        run: npm run build
+
   # Gate every release on JS checks and a headless boot + 7-view + save smoke test.
   smoke:
     name: web smoke (playwright)
@@ -183,7 +204,7 @@ jobs:
     name: attach binaries to the version release
     if: startsWith(github.ref, 'refs/tags/v')
     # Not build-macos: a queued macOS runner must never hold back a release.
-    needs: [verify-version, build, smoke]
+    needs: [verify-version, build, smoke, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -204,7 +225,7 @@ jobs:
   publish-latest:
     name: refresh the rolling latest download
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, smoke]
+    needs: [build, smoke, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
