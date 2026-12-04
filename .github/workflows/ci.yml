@@ -151,5 +151,11 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      # deploy-pages lists this run's artifacts through the API right after the
+      # upload step. A run at 14:13 UTC failed with "No artifacts named
+      # github-pages" one second after a successful upload, while the artifact
+      # existed; give the listing a moment to catch up.
+      - name: Let the Pages artifact settle
+        run: sleep 10
       - id: deployment
         uses: actions/deploy-pages@v4
