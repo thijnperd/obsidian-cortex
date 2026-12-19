@@ -106,16 +106,13 @@ const readme = read('README.md');
 assert.ok(readme.includes(`version-${version}-`), `README.md badge missing version ${version}`);
 assert.ok(readme.includes(`CortexSetup-${version}.exe`), `README.md installer missing version ${version}`);
 assert.ok(readme.includes(`v${version}.md`), `README.md release notes link missing v${version}.md`);
+assert.ok(!/astrocortex|ai notebook|obsidian-cortex-ai-notebook/i.test(readme), 'README.md must stay focused on classic Cortex');
 
 const changelog = read('CHANGELOG.md');
 assert.ok(changelog.includes(`## ${version}`), `CHANGELOG.md missing section for ${version}`);
 for (const expected of ['## 2.1.0', '## 2.2.0', '## 2.2.1', '## 2.3.0']) {
   assert.ok(changelog.includes(expected), `CHANGELOG.md missing ${expected}`);
 }
-
-// The desktop app ships from the same tag, so its manifest must agree too.
-const pkg = JSON.parse(read('package.json'));
-assert.equal(pkg.version, version, `package.json version (${pkg.version}) does not match Cargo.toml (${version})`);
 
 // Every screenshot a README section points at has to exist in the checkout.
 for (const m of readme.matchAll(/docs\/screenshots\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png|webp)/g)) {

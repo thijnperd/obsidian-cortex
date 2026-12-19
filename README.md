@@ -29,9 +29,11 @@ Cortex reads a folder of Markdown and draws it as a brain. Folders become
 regions on a cortical surface, notes become stars, and wikilinks become fibre
 tracts you can follow with the mouse.
 
-It is the same vault scan behind six views. The layout is deterministic, so a
-folder stays where you learned it, and switching from Brain to Graph to Timeline
-changes the lens rather than the data.
+It is the same vault scan behind every view. The layout is deterministic, so a
+folder stays where you learned it, and switching from Brain to Galaxy to
+Timeline changes the lens rather than the data. A Notion and Obsidian inspired
+Notes studio keeps the writing side close, and the Library holds your folders,
+books and PDF sources.
 
 On Windows and macOS it is a desktop app: a WebView2 or WKWebView window with a
 tray icon and no browser profile behind it. On Linux it serves the UI to your
@@ -40,66 +42,24 @@ browser and the binary stays self-contained.
 No account, no cloud, no database, no model required. Your files stay where they
 are; deleting the folder is the uninstall.
 
-Looking for the AI Notebook? The 3.x line lives on
-[`obsidian-cortex-ai-notebook`](https://github.com/thijnperd/obsidian-cortex/tree/obsidian-cortex-ai-notebook)
-and has its own [demo](https://thijnperd.github.io/obsidian-cortex/notebook/).
-This README documents Cortex 2.x.
+## What's new in 3.0.1
 
-**Most tools help you collect. Cortex compares your sources and keeps the reasoning.**
+- **Notes studio polish:** a live title above every note, a selection bubble for
+  bold, italic, strike, inline code, highlight and wikilinks, and a richer
+  slash menu. Markdown stays the source of truth with lossless wikilink
+  round-tripping.
+- **PDF sources with linked marks:** PDF files in a vault open as read-only
+  sources with an in-app viewer, page navigation and passage marks that become
+  citations such as `[[Book.pdf#page=12|Book, p. 12]]`.
+- **Book shelf:** books and PDF sources appear together in the Library with
+  reading filters, page counts and plain frontmatter.
+- **Rho network look:** a new black-and-white digital observatory for the Galaxy
+  view, with a wireframe graticule globe at the core, silver particle rings and
+  a scan-grid backdrop.
+- **Revamped landing page:** the product page now leads with a layered shader
+  hero, a flow section, a fresh six-view showcase and platform-aware downloads.
 
-## Astrocortex: the desktop workspace
-
-The repository also contains **Astrocortex**, a Windows desktop app built on the
-same local-first idea: an Electron window over a folder of Markdown, with a
-voice-first AI hub, a calendar, mail and a daily journal around it. It opens
-Obsidian vaults in place; nothing is uploaded and no account is needed.
-
-| | |
-| --- | --- |
-| ![Notes studio: Markdown source beside the rendered note, with tags and backlinks](docs/screenshots/astro/03-notes.jpg) | ![Brain view: the vault as a force-directed graph, filtered by folder](docs/screenshots/astro/02-brain.jpg) |
-| **Notes** — Markdown source and the rendered note in one split view; frontmatter, tags and backlinks stay live. | **Brain** — the whole vault as a force-directed graph, with per-folder filters and projected labels. |
-| ![Today: mood check-in, feelings, impact factors and morning intentions](docs/screenshots/astro/04-today.jpg) | ![AI Hub: live agent, tool telemetry, calendar, weather and media](docs/screenshots/astro/06-ai-hub.jpg) |
-| **Today** — a mood check-in, feelings and impacts, and a morning/evening reflection saved to `Journal/YYYY-MM-DD.md`, with streaks and a 30-day chart. | **AI Hub** — the live agent and its tool telemetry, next to the day's calendar, weather and Windows media. |
-
-- **Nine views:** Universe, Brain, Notes, AI, Mail, Calendar, Today, Inbox and
-  Ask, with a command palette (`Ctrl K`), a sidebar toggle (`Ctrl B`) and
-  `Alt 1`–`Alt 9` to switch views.
-- **Universe:** ten deterministic formations — Planet, Time Spiral, Writing City,
-  Tree, Mountains, Orbits, Morning Star, Network Ring, Celtic and Near Rings —
-  drawn as one 326,642-particle GPU volume, with geometry built in a worker so a
-  folder stays where you learned it.
-- **Local-first AI:** a local router (Ollama) or your own Anthropic, OpenAI or
-  OpenRouter key. Optional whisper.cpp, Piper, Kokoro and Ollama downloads are
-  listed with sizes and fetched only when you ask; the browser engines are the
-  fallback.
-- **Around the vault:** month/week calendar with `.ics` import and export and
-  CalDAV sync, IMAP/SMTP mail, weather, and Windows media controls.
-- **Search and memory:** SQLite FTS5 with optional `sqlite-vec` embeddings for
-  hybrid search, plus per-vault agent memory, in a local SQLite file.
-
-<p align="center">
-  <img src="docs/screenshots/astro/05-calendar.jpg" width="100%" alt="Astrocortex Calendar: a month grid of local events with .ics import and export controls, the selected day's events, and a Journal shortcut">
-</p>
-
-<p align="center"><em>The calendar keeps local events, imports and exports <code>.ics</code>, and syncs CalDAV. A selected day opens its journal note.</em></p>
-
-### Run the desktop app
-
-```bash
-npm ci
-npm run build   # typecheck, Vite renderer -> dist-app/, Electron main -> dist-electron/
-npm start       # launches Electron
-```
-
-`npm run dev:vite` serves the renderer with hot reload on
-`http://localhost:5173`, and `npm run dev:electron` rebuilds the main and preload
-bundles on change. `npm test` runs the Vitest suites for the vault engine, SQLite
-search, the ten formations, `.ics` round-trips and journal analytics. There is no
-signed Astrocortex installer yet; build it from source with the commands above.
-
-The screenshots above are rendered from the app's seeded demo vault: 113 notes,
-419 links and 13 folders. Windows is the supported desktop target; the Rust
-binary below remains the cross-platform way to serve or export a vault.
+The full notes are in [docs/releases/v3.0.1.md](docs/releases/v3.0.1.md).
 
 ## Install Cortex
 
@@ -109,12 +69,13 @@ binary below remains the cross-platform way to serve or export a vault.
 | macOS (Apple silicon) | `Cortex.app` inside `cortex-macos-arm64.tar.gz` |
 | Linux x86-64 | `cortex-linux-x86_64.tar.gz` |
 
-Download the 2.x builds from
-[latest-2](https://github.com/thijnperd/obsidian-cortex/releases/tag/latest-2) or
-the [v2.5.1 release](https://github.com/thijnperd/obsidian-cortex/releases/tag/v2.5.1).
-`SHA256SUMS.txt` is attached to every release. The 3.x AI Notebook line publishes
-its own `v3.*` tags. The Windows installer is per user, needs no admin rights,
-and adds a Start Menu entry and an uninstaller.
+Download the current classic builds from
+[latest-2](https://github.com/thijnperd/obsidian-cortex/releases/tag/latest-2)
+or the [releases page](https://github.com/thijnperd/obsidian-cortex/releases).
+`SHA256SUMS.txt` is attached to every release. The tag name `latest-2` is kept
+for existing download links and follows the current classic line. The Windows
+installer is per user, needs no admin rights, and adds a Start Menu entry and an
+uninstaller.
 
 The executable is unsigned, so SmartScreen shows *Windows protected your PC* on
 first run: **More info → Run anyway**. The longer walk through, including
@@ -139,10 +100,11 @@ cargo run -p cortex -- serve demo                    # open that folder directly
 2. Pick a folder of Markdown. Obsidian and Logseq vaults open as they are.
 3. The Brain appears. Drag to orbit, scroll to zoom, click a folder name to fly
    into it, press `f` to reframe.
-4. Press **Tour** for the fifteen-step walkthrough. If your vault lacks the
-   notes it teaches, it opens a generated demo and returns you afterwards
-   without writing to your files.
-5. Press `t` for today's note, `Ctrl K` to search, `1`–`6` to change view.
+4. Press **Tour** for the guided walkthrough. If your vault lacks the notes it
+   teaches, it opens a generated demo and returns you afterwards without writing
+   to your files.
+5. Press `t` for today's note, `Ctrl K` to search, `0` for Notes studio, and
+   `1`–`7` for the visual views.
 
 ## Why a brain
 
@@ -152,50 +114,77 @@ because a folded surface is a better memory palace than a scatter plot.
 
 The Brain gives each folder a region and keeps the strongest links close. Under
 it is the graph payload, the same search and the same notes, so the brain is a
-front door rather than a separate product. Switch to Graph and the clusters are
+front door rather than a separate product. Switch to Galaxy and the clusters are
 still there, unwrapped.
 
-## Six views
+## Views
 
-The same vault across six lenses. Every screenshot in this README is rendered
-by the app from a seeded vault.
+The same vault across different lenses. Every screenshot in this README is
+rendered from the current code against the 332-note demo vault.
 
 | | |
 | --- | --- |
-| ![Brain view: cortical surface with folder regions](docs/screenshots/medium/02-brain.jpg) | ![Graph view: folder galaxies around the journal's orbit](docs/screenshots/medium/01-graph.jpg) |
-| **Brain** — the graph folded onto a cortical surface, links as fibre tracts. | **Graph** — folder galaxies; drag to orbit, scroll to zoom, `f` to reframe. |
-| ![Timeline view: the vault replayed with a scrubber](docs/screenshots/medium/03-timeline.jpg) | ![Atlas view: folders as countries, notes as places](docs/screenshots/medium/04-atlas.jpg) |
-| **Timeline** — the vault replayed in the order you wrote it. | **Atlas** — folders as countries, notes as places, links as roads. |
-| ![Bento view: folders as boxes sized by content](docs/screenshots/medium/06-bento.jpg) | ![Decisions view: briefs grouped by status, with sources](docs/screenshots/medium/05-decisions.jpg) |
-| **Bento** — every folder as a box, sized by how much of the vault it holds. | **Decisions** — briefs and idea notes grouped by `status`, with their sources. |
+| ![Brain view: cortical surface with folder regions](docs/screenshots/medium/02-brain.jpg) | ![Galaxy view: folder clusters around a bright core](docs/screenshots/medium/01-graph.jpg) |
+| **Brain** — the graph folded onto a cortical surface, links as fibre tracts. | **Galaxy** — the vault as orbiting folder clusters; switch between Classic, Rho Network and Quasar looks. |
+| ![Rho Network look: monochrome rings around a wireframe globe](docs/screenshots/medium/08-rho-network.jpg) | ![Timeline view: the vault replayed with a scrubber](docs/screenshots/medium/03-timeline.jpg) |
+| **Rho Network** — a black-and-white digital observatory: a wireframe graticule globe inside silver particle rings, with a scan-grid backdrop. | **Timeline** — the vault replayed in the order you wrote it. |
+| ![Atlas view: folders as countries, notes as places](docs/screenshots/medium/04-atlas.jpg) | ![Library view: folders as boxes sized by content](docs/screenshots/medium/06-bento.jpg) |
+| **Atlas** — folders as countries, notes as places, links as roads. | **Library** — folders as boxes sized by content, plus the books and PDF sources shelf. |
+| ![Decisions view: briefs grouped by status, with sources](docs/screenshots/medium/05-decisions.jpg) | ![Notes studio: live editor with title, properties, toolbar and wikilinks](docs/screenshots/medium/07-notes-studio.jpg) |
+| **Decisions** — briefs and idea notes grouped by `status`, with their sources. | **Notes studio** — Markdown editing with folders, tabs, properties, a formatting bubble and connections. |
+
+**Orbits** is the seventh visual view: a planetary reading of the same vault,
+available from the view bar or with `7`. The Galaxy looks are Classic, Rho
+Network and Quasar; Rho Network is the monochrome tracking view shown above.
 
 Above 1,200 notes the graph switches to a folder-level overview: notes keep their
 positions, folders get the labels, only the strongest 5,000 links draw, and dense
 folders become stipple on the atlas. Hover or select a note for its own label.
 
-### Synthetic scale stress test (~5,600 notes)
+The `--size large` demo vault is a synthetic scale stress test: 41 varied-size
+topic folders, a three-year daily journal, and 24 generated decision briefs. It
+exists to benchmark rendering and indexing at ~5,600 notes, where a three-year
+daily journal becomes a ring around the vault instead of a blob that swallows
+it.
 
-![Brain view of the giant demo vault: topic folders on the cortex](docs/screenshots/giant/02-brain.jpg)
+## Notes studio
 
-The `--size large` vault is a **synthetic generator stress test** (not a real
-user vault): 41 varied-size topic folders, a three-year daily journal, and 24
-generated decision briefs. It exists to benchmark rendering and indexing at
-~5,600 notes, where a three-year daily journal becomes a ring around the vault
-instead of a blob that swallows it.
+The **Notes** tab is a workspace for writing, with a Notion-style live title
+above the note and an Obsidian-style reading and editing flow. A folder explorer
+(or flat list) gives you All, Pinned, Recent and per-folder filters; the editor
+sits in the middle; and a connections pane shows backlinks, unlinked mentions
+and related notes with one-line snippets.
 
-![Atlas view of the giant demo vault: 41 folders as countries](docs/screenshots/giant/04-atlas.jpg)
+Four modes share the same plain Markdown file:
 
-The atlas sizes each country by its note count and turns a 1,095-note journal
-into stipple rather than a wall of markers. Rivers, roads, contours and forests
-are all drawn from one height model, so the terrain matches the land.
+- **Live** — the rich editor with a live title, collapsible properties, `#tag`
+  pills, a selection bubble, `/` slash commands, `[[` wikilink autocomplete and
+  auto-save. Select text to bold, italicise, strike, highlight, inline-code or
+  turn it into a wikilink.
+- **Source** — the raw Markdown in a textarea, frontmatter and wikilinks
+  included.
+- **Read** — a clean reading view of the rendered note.
+- **Split** — the live editor and rendered preview side by side.
 
-The small demo (21 notes) is the first-run taste: `seed-demo demo --size small`.
+`Ctrl E` / `⌘E` cycles the modes. **+ New** or `n` starts a note with a folder
+and template picker; `q` is quick capture straight into the Inbox; `p` pins the
+open note; `z` toggles Zen mode. Everything is still plain Markdown on disk.
+
+## PDF sources and books
+
+Drop a PDF into the vault and Cortex indexes it as a read-only source note next
+to your Markdown notes. Open it in the in-app viewer, move between pages, and
+mark a passage to append a citation such as
+`[[Book.pdf#page=12|Book, p. 12]]` to your note. On a live vault, marks live in
+`.cortex/pdf-marks.json`; in a static or device-local vault they live in
+IndexedDB. Cortex never rewrites the PDF itself.
+
+The **Library** tab has a **Books** shelf beside **Folders**. Create a book note
+with **Book** or import Markdown and PDF files with **Import**; the shelf shows
+reading filters, page counts and progress, while keeping the book metadata as
+ordinary frontmatter. Filters cover All, Reading, Finished and PDF sources.
 
 ## Decisions, and the trail
-
-<p align="center">
-  <img src="docs/screenshots/v1-decision-trail.jpg" width="100%" alt="Cortex v2 Decisions board and Studio Reader showing a decision trail card with confidence meter, review due badge, and cited sources">
-</p>
 
 A decision here is not a note with a checkbox. It carries a confidence level, a
 date to look at it again, and a predecessor it supersedes. Cortex keeps that in
@@ -300,55 +289,50 @@ are on rather than showing both.
 | Action | Key |
 | --- | --- |
 | Command palette &amp; note search | `Ctrl K` / `⌘K`, or `/` (`>` for commands only) |
+| Notes studio | `0` or `w` |
+| Views | `1` Galaxy, `2` Brain, `3` Timeline, `4` Atlas, `5` Decisions, `6` Library, `7` Orbits |
 | Toggle sidebar | `[` |
 | Back / forward through opened notes | `Ctrl [` / `Ctrl ]` (`⌘[` / `⌘]`), or `‹` `›` |
 | Collect / uncollect a note | `Ctrl` / `⌘` / `Shift` + click, or `c` |
 | Local neighbourhood | `Local graph` in the note panel, or `l` |
 | Fly to a folder / back out | click its title, or `All folders` |
-| Views | `1` graph, `2` brain, `3` timeline, `4` atlas, `5` decisions, `6` bento |
 | Reset camera | `f` |
-| New note / edit | `n`, or `Edit` in the panel |
-| Today's note | `t`, or the sun button in the toolbar |
+| Toggle Brain and Galaxy | `Space` |
+| Replay the timeline | `r` |
+| New note / quick capture | `n` / `q` |
+| Today's note / surprise me | `t` / `s` |
+| Pin note / Zen mode | `p` / `z` |
 | Jump to a decision trail | `y` while a brief or idea note is open |
 | Open another folder | `Ctrl O` / `⌘O` |
+| Shortcut cheat sheet | `?` |
 
 Hidden folders dim instead of disappearing, so the context stays on screen.
 Clicking a `[[link]]`, a backlink or an unlinked mention opens that note in
 place, and the arrows walk back through the chain.
 
-## Notes studio
-
-The **Notes** tab is a three-pane workspace for writing: a folder explorer (or
-flat list) with a filter (All, Pinned, Recent or one folder; sort by recent, A-Z,
-links or length), the editor, and a connections pane with backlinks, unlinked
-mentions and related notes, each with a one-line snippet. **+ New** or `n`
-starts a note; quick capture files a title straight into the Inbox. Everything
-is still plain Markdown on disk.
-
 ## Editing
 
-**Edit** opens the note as plain Markdown in a textarea. What you type is what
-gets saved, frontmatter and wikilinks included.
+Live mode is a rich Markdown editor backed by plain Markdown; Source mode edits
+the raw file directly, and Read and Split show the rendered result. Frontmatter,
+wikilinks and tags stay intact across every mode.
 
 | Action | Key |
 | --- | --- |
-| Save / cancel | `Ctrl S` or `Ctrl Enter` / `Esc` |
-| Bold, italic, inline code | `Ctrl B`, `Ctrl I`, `Ctrl E` |
-| Wikilink | select text, `Ctrl K` |
-| Strikethrough, highlight, code block | `Ctrl Shift X`, `Ctrl Shift H`, `Ctrl Shift K` |
+| Cycle Read · Live · Split · Source | `Ctrl E` / `⌘E` |
+| Save immediately | `Ctrl S` / `⌘S` (Live mode also auto-saves) |
+| Bold, italic | `Ctrl B`, `Ctrl I` |
+| Wikilink | `Ctrl K` on selected text, or type `[[` |
 | Heading 1–3 | `Ctrl 1`, `Ctrl 2`, `Ctrl 3` |
-| Ordered / bullet / task list | `Ctrl Shift 7`, `Ctrl Shift 8`, `Ctrl Shift 9` |
-| Blockquote | `Ctrl Shift .` |
-| Indent / outdent | `Tab` / `Shift Tab` |
-| Toggle task checkbox | `Ctrl L`, or `Ctrl Enter` on a task line |
+| Toggle task or tally on current line | `Ctrl L`, or `Ctrl Enter` |
 | Duplicate line or selection | `Ctrl Shift D` |
 | Move line up / down | `Alt Up` / `Alt Down` |
 | Insert block | `/` at the start of a line: headings, tasks, tally boxes, callouts, table, math, code, quote, divider, today's date, wikilink |
+| Paste a URL over selected text | creates `[text](url)` |
 | Shortcut cheat sheet | `?` |
 
-`⌘` replaces `Ctrl` on macOS. Typing `[` inserts `[]` with the caret inside;
-parentheses, braces and quotes do the same. Typing a closing character in front
-of one steps over it instead of duplicating it.
+Typing `[` inserts `[]` with the caret inside; parentheses, braces and quotes do
+the same. Typing a closing character in front of one steps over it instead of
+duplicating it.
 
 Today's note is a normal file at `Journal/YYYY-MM-DD.md`. Cortex opens an
 existing one rather than replacing it; a new one starts with Notes, Decisions
@@ -358,7 +342,8 @@ and Tomorrow headings.
 
 The gear in the toolbar holds the per-vault choices: **Opens in** (which view
 this vault starts in), **Show in folder** (hands the path to Explorer, Finder or
-your file manager), **Map** (roads and trade routes on the atlas) and **Agent
+your file manager), **Map** (roads and trade routes on the atlas), appearance
+(Dark, Warm Light or System), update and offline preferences, and **Agent
 access** (the MCP permission described above).
 
 ## Several folders at once
@@ -388,7 +373,7 @@ cortex serve ~/Notes --title "My vault"
 | `--read-only` | serve without write endpoints |
 | `--offline` | disable all outbound network requests (including the update check) |
 | `--bind 0.0.0.0` | expose on the LAN (loopback is the default) |
-| `--allow-any-origin` | relax the same-origin check (LAN preview) |
+| `--allow-any-origin` | trust proxies that rewrite the Host header (needed behind some tunnels) |
 | `--allow-framing` | allow embedding in an iframe |
 | `--port` | default 3000 |
 
@@ -402,21 +387,14 @@ That is why the default is loopback-only.
 
 ### Updates and process lifetime
 
-Cortex checks its public GitHub release feed once at startup and from **Check
-for updates** in About. Uncheck **Check for updates automatically on launch** in
-Vault settings → About to opt out, or start with `--offline` (or
-`CORTEX_OFFLINE=1`) to block all outbound requests. The Windows path downloads the
-installer, verifies it against that release's `SHA256SUMS.txt`, runs it and
-reopens Cortex; it never installs a build whose checksum does not match.
-macOS and Linux open the release page, because replacing a running Unix binary safely
-needs its own mechanism.
-
-**Update channel** in Vault settings → About chooses which product line this
-install follows: **Cortex 2 — classic** stays on the 2.x releases, **AI
-Notebook** follows 3.x and later. The choice is stored locally and applies to
-both the check and the installer, so a 2.x install never jumps to 3.x unless you
-pick that channel. Switching back does not downgrade an installed 3.x build;
-reinstall 2.x from its release page if you want it.
+Cortex checks the public GitHub release feed for the newest stable tag once at
+startup and from **Check for updates** in About. Uncheck **Check for updates
+automatically on launch** in Vault settings → About to opt out, or start with
+`--offline` (or `CORTEX_OFFLINE=1`) to block all outbound requests. The Windows
+path downloads the installer, verifies it against that release's
+`SHA256SUMS.txt`, runs it and reopens Cortex; it never installs a build whose
+checksum does not match. macOS and Linux open the release page, because replacing
+a running Unix binary safely needs its own mechanism.
 
 One process owns the server, the window and (on Windows and macOS) the tray. It
 starts in the background, so the terminal comes back and closing it changes
@@ -446,25 +424,20 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 node tools/check-repo.mjs
-node --test tests/web.test.mjs
-
-npm ci && npm test        # desktop app: typecheck, Vitest, bundles
+node --test tests/*.test.mjs
+node tests/smoke.mjs --bin target/debug/cortex   # Playwright headless smoke test
 ```
 
 `crates/core` is pure logic: parse, index, layout, search, synthesis.
 `crates/server` is axum plus the embedded `web/` UI, hand-written WebGL2 with no
-build step. CI runs the Rust checks, JS unit tests, and a Playwright headless
-smoke test on Linux, then publishes both demos from `main`: `/` (2.x) and
-[`/notebook/`](https://thijnperd.github.io/obsidian-cortex/notebook/) (3.x).
+build step. `site/` is the zero-build landing page, with a vendored Shaders
+engine and a local WebGL and CSS fallback for the hero; the Pages job copies the
+screenshots from `docs/screenshots/medium/` and exports the classic demo next to
+it. CI runs the Rust checks, JS unit tests, and the Playwright smoke test on
+Linux, then publishes the product page and demo from `main`.
 
-Two product lines live here: `main` is Cortex 2.x and owns the Pages demo and
-the rolling `latest-2` download; `obsidian-cortex-ai-notebook` carries the 3.x
-line and publishes version tags only. The rules are in
-[docs/branch-policy.md](docs/branch-policy.md).
-
-The desktop app is `src/` (React renderer), `electron/` (main process, IPC,
-SQLite and vault engine) and `app-tests/`. CI typechecks it, runs its Vitest
-suites and builds both bundles in the `astrocortex` job.
+`main` is Cortex classic and owns the Pages site and the rolling classic
+download. The rules are in [docs/branch-policy.md](docs/branch-policy.md).
 
 ## When something is wrong
 
