@@ -1,44 +1,32 @@
 # Branch policy
 
-Cortex ships two product lines from one repository. They share no deploy target.
+Cortex ships two product lines from one repository. They share the Markdown
+vault format and the release feeds, not a deploy target.
 
-| | `main` | `obsidian-cortex-ai-notebook` |
+| | `main` | `ai-notebook` |
 | --- | --- | --- |
-| Product | Cortex 2.x — classic | Cortex 3.x / AI Notebook |
-| Version tags | `v2.*` | `v3.*` and later |
-| GitHub Pages | **Owner.** Publishes `/` (2.x) and `/notebook/` (3.x) in one artifact | Never deploys |
-| Rolling release | `latest-2` (2.x) | None; version tags only |
-| Workflow trigger | `ci.yml` on push to `main` | `ci.yml` on `main` pushes and PRs only; a branch push runs nothing, so it cannot deploy |
-| Release workflow | Rolling `latest-2` on push; `v2.*` on tags | `v3.*` on tags only; no rolling job |
+| Product | Cortex classic (3.0.1) — Rust binary + `web/` studio, six views | AI Notebook / Astrocortex desktop workspace (Electron + React in `src/`, `electron/`) |
+| GitHub Pages | **Owner.** Publishes `/` from `site/` and the classic demo at `/demo/` | Never deploys |
+| Rolling release | `latest-2` on every push to `main` (tag name kept for existing download links) | None; semantic tags only |
+| Workflow trigger | `ci.yml` on push to `main` and pull requests | Never triggers `ci.yml`; branch pushes run nothing |
 
 ## Rules
 
-1. **Only `main` may update the Pages site or `latest-2`.** Both are owned by the
-   2.x line.
-2. **The Pages job publishes both demos.** It checks out `main` into `classic/`
-   and `obsidian-cortex-ai-notebook` into `notebook/`, exports both, and deploys
-   one artifact (`dist/demo` and `dist/notebook`). A push to either line cannot
-   remove the other's demo, because every deploy rebuilds both.
-3. **The notebook branch never deploys.** Its workflow has no Pages job and no
-   rolling-release job; its release workflow only runs for `v3.*` tags. Pushing
-   the branch cannot touch the public site or `latest-2`.
-4. **`latest` is frozen.** It is the old moving tag and contains historical
-   installers. Do not update or delete it; use `latest-2` for rolling 2.x builds
-   and the semantic version tags for releases.
-5. **Version tags stay on their line.** Write `v2.*` tags from `main` and `v3.*`
-   tags from the notebook branch. A tag built from the wrong branch publishes
-   the wrong payload under that version.
+1. **`main` stays classic.** The classic app lives in `crates/`, `web/`,
+   `site/`, `tests/`, `tools/` and `installer/`. Do not add the Electron/React
+   workspace, its screenshots, or its package manifest back to `main`.
+2. **The AI Notebook lives on `ai-notebook`.** That branch carries the separate
+   desktop workspace and its own build. It is a product line, not part of the
+   classic project, and its source is kept out of the rolling classic download.
+3. **Only `main` may update the Pages site or `latest-2`.** The Pages job
+   assembles `site/`, copies the classic screenshots and exports the classic
+   demo into one artifact.
+4. **The notebook branch never deploys.** `ci.yml` and `release.yml` run on
+   `main` only, so pushing `ai-notebook` cannot touch the public site or
+   `latest-2`.
+5. **`latest` is frozen.** It is the old moving tag and contains historical
+   installers. Do not update or delete it; use `latest-2` for rolling classic
+   builds and semantic version tags for releases.
 6. **Semantic releases own the GitHub "Latest" badge.** Rolling builds set
-   `make_latest: false`, so a 2.x push cannot demote the newest v3 release.
-
-## Why the split exists
-
-`main` is the stable 2.x app: six views, no database, MCP over stdio. The
-`obsidian-cortex-ai-notebook` branch carries the 3.x workspace (Universe/Brain,
-Today, Calendar, AI Hub, mail and the Electron source). They share the Markdown
-vault format, not a build.
-
-The Electron app is source-only today. CI does **not** build or package it, and
-the `v3.*` release assets are still the Rust Cortex binary. Until a dedicated
-Electron build job exists, the notebook channel is a product line and a version,
-not a second installer.
+   `make_latest: false`, so a push to `main` cannot demote the newest versioned
+   release.

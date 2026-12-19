@@ -991,7 +991,7 @@ export function extractFrontmatterProperties(raw) {
 }
 
 /**
- * Render the left-hand Notes Studio feed (Astrocortex & Notion style).
+ * Render the left-hand Notes Studio feed (Notion & Obsidian style).
  */
 export function renderNotesStudioList(
   container,

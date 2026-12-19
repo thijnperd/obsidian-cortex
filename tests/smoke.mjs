@@ -46,6 +46,19 @@ async function loadPlaywright() {
   }
 }
 
+const MAP_VIEW_MODES = new Set(['universe', 'brain', 'orbits', 'replay', 'atlas']);
+
+async function clickView(page, mode) {
+  if (MAP_VIEW_MODES.has(mode)) {
+    const visible = await page.locator(`.view[data-mode="${mode}"]:visible`).count();
+    if (visible === 0) {
+      await page.locator('#explore-button').click();
+      await page.waitForFunction(() => document.getElementById('map-tools')?.hidden === false);
+    }
+  }
+  await page.locator(`.view[data-mode="${mode}"]:visible`).first().click();
+}
+
 function getFreePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
@@ -602,8 +615,7 @@ async function main() {
       { mode: 'decisions', check: () => document.querySelectorAll('#decisions-board .decision-card').length > 0 },
     ];
     for (const view of views) {
-      const btn = page.locator(`.view[data-mode="${view.mode}"]`);
-      await btn.click();
+      await clickView(page, view.mode);
       await page.waitForFunction(
         (m) => document.querySelector(`.view[data-mode="${m}"]`)?.getAttribute('aria-pressed') === 'true',
         view.mode,
@@ -618,7 +630,7 @@ async function main() {
 
     // 2b. Verify UI overhaul guarantees: no #stats overlap in Bento/Decisions, Utilities popover, single sidebar & collapsed inspector in Notes.
     for (const non3d of ['bento', 'decisions', 'atlas']) {
-      await page.locator(`.view[data-mode="${non3d}"]`).click();
+      await clickView(page, non3d);
       await page.waitForFunction(
         (m) => document.body.classList.contains(`mode-${m}`),
         non3d,
@@ -988,21 +1000,21 @@ async function main() {
         );
 
         // Bento must show the stripped subfolders, not collapse the whole vault into one NestedVault box.
-        await staticPage.locator('.view[data-mode="bento"]').click();
+        await clickView(staticPage, 'bento');
         await staticPage.waitForFunction(() => document.querySelectorAll('#bento-board .bento-cell').length >= 3);
 
         // Decisions board must populate from frontmatter type: research.
-        await staticPage.locator('.view[data-mode="decisions"]').click();
+        await clickView(staticPage, 'decisions');
         await staticPage.waitForFunction(() => document.querySelectorAll('#decisions-board .decision-card').length >= 1);
 
         // Atlas & Graph must switch cleanly without errors.
-        await staticPage.locator('.view[data-mode="atlas"]').click();
+        await clickView(staticPage, 'atlas');
         await staticPage.waitForFunction(() => !document.getElementById('atlas')?.hidden);
-        await staticPage.locator('.view[data-mode="universe"]').click();
+        await clickView(staticPage, 'universe');
         await staticPage.waitForFunction(() => !document.getElementById('stage')?.hidden);
 
         // Notes view must expose Download .md export in the more menu.
-        await staticPage.locator('.view[data-mode="notes"]').click();
+        await clickView(staticPage, 'notes');
         await staticPage.locator('#notes-export-md').waitFor({ state: 'attached' });
       } finally {
         fs.rmSync(nestedTmp, { recursive: true, force: true });

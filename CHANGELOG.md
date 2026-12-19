@@ -1,46 +1,13 @@
 # Changelog
 
-## Unreleased — update channel
+## 3.0.1 — Notes studio, PDF sources, books, and the Rho look
 
-- **Choose the product line in About:** Vault settings → About now has an **Update channel** choice between **Cortex 2 — classic (2.x)** and **AI Notebook (3.x)**. The preference is stored locally and passed to both the release check and the Windows installer, so a 2.x install no longer jumps to 3.x by default. The server filters the same release feed by major version and caches each channel separately.
-- **Install still checks the write guard first:** the update installer reads its JSON body after the `x-cortex`/same-origin check, so an unauthenticated POST is rejected as forbidden rather than failing body parsing.
-
-## 3.0.1 — 3D anatomical Brain model, classic Galaxy glow & dot-flight morphing
-
-- **3D NIH Brain model restored:** Decoded the NIH Human Brain mesh (`BRAIN_MESH`) inside the Astrocortex Three.js stage with its translucent Fresnel-rimmed and raking-light cortical shell, lobe-mapped folder clusters, interior fibre tracts, and **Cortical shell**, **Notes form brain**, and **Force graph** views.
-- **Classic Galaxy glow & star looks:** Restored the glowing folder-galaxy Universe base (`galaxy`) with additive folder halos, domain-warped deep-space nebula backdrop, traveling light pulses along curved Bezier wikilink arcs, and **Glow**, **Anime impact**, and **Dots** star styles.
-- **Spiral dot-flight morphing:** Shared one persistent GPU WebGL stage across Universe and Brain so switching views or formations flies all 326,642 particles along curved 3D spiral trajectories into place, paired with a staggered birth-reveal cascade and a **Replay** button.
-
-## 3.0.0 — Astrocortex desktop workspace & UI craft overhaul
-
-### Astrocortex, a Windows desktop app
-
-- **A second front door to the same vault:** `src/`, `electron/` and `app-tests/` add Astrocortex, an Electron app that opens a folder of Markdown in place and never uploads it. The Rust binary is unchanged and still serves and exports the same vaults on Windows, macOS and Linux.
-- **Nine views:** Universe, Brain, Notes, AI, Mail, Calendar, Today, Inbox and Ask, with a command palette (`Ctrl K`), a sidebar toggle (`Ctrl B`) and `Alt 1`–`Alt 9` to switch views.
-- **Universe:** ten deterministic formations — Planet, Time Spiral, Writing City, Tree, Mountains, Orbits, Morning Star, Network Ring, Celtic and Near Rings — drawn as one 326,642-particle GPU volume, with geometry built in a worker so a folder stays where you learned it.
-- **Brain:** a force-directed graph of notes and wikilinks with per-folder filters, projected labels and a note preview that opens the reader.
-- **Notes studio:** a filterable note list, Markdown source beside the rendered note, live frontmatter and tags, backlinks, autosave and pinning.
-- **AI Hub:** a local router (Ollama) or Anthropic, OpenAI and OpenRouter keys; streaming tool telemetry for nine tools (calendar, weather, mail, music, notes, tasks, search, memory, system); agent memory and an activity histogram. Optional whisper.cpp, Piper, Kokoro and Ollama models are listed with sizes and fetched only when you press the button — never on launch.
-- **Voice:** push-to-talk, or `Ctrl Shift Space` from anywhere in Windows, with whisper.cpp or the browser engine for speech-to-text and Piper, Kokoro or the browser voice for speech, plus a live FFT sphere.
-- **Today journal:** mood, feelings, impact factors and a morning/evening reflection written to `Journal/YYYY-MM-DD.md`, with streaks, a 30-day mood chart and a most-felt breakdown.
-- **Calendar, mail and the rest:** month/week calendar with local events, `.ics` import and export and CalDAV sync; IMAP/SMTP mail; Open-Meteo weather; Windows media controls through SMTC.
-- **Local search and storage:** SQLite FTS5 with optional `sqlite-vec` embeddings for hybrid search, plus agent memory and activity telemetry in a local database. The vault itself stays plain Markdown.
-- **Isolation:** the renderer reaches the main process only through a `contextBridge` API with `contextIsolation` on and `nodeIntegration` off, and every note path is resolved and validated by the vault engine.
-
-### A calmer, more accessible UI
-
-- Native `<dialog>` modals for the command palette and the calendar event editor, with Escape and backdrop dismissal and focus moved into the dialog.
-- One `:focus-visible` ring for every control, an AA-contrast ink scale (`#f5f5f7` / `#c4c4ce` / `#9494a3` on `#09090b`), and `prefers-reduced-motion` and `forced-colors` handling.
-- A compact top bar — view badge, five quick Universe formations, one folder filter chip and a single Record action.
-- The floating assistant starts as a small pill so the canvas, notes and calendar stay unobstructed, and expands only while a tool runs or the mic is live.
-- Content-first reading surfaces, tokenized spacing/radii, and a named empty state for notes without backlinks.
-
-### Docs, CI and release
-
-- The README gains an Astrocortex section with screenshots rendered from its seeded demo vault (113 notes, 419 links, 13 folders).
-- `tools/check-repo.mjs` now checks `package.json` against the workspace version and fails if the README references a screenshot that is not in the checkout.
-- `ci` and `release` each run an `astrocortex` job: renderer and main typecheck, Vitest suites, and both production bundles.
-- Version 3.0.0 across `Cargo.toml`/`Cargo.lock`, the installer, README, CHANGELOG, landing site and service-worker cache.
+- **Notes studio polish:** Notion-style live title above notes in Live, Edit, and Split modes; a selection bubble toolbar for bold, italic, strike, inline code, highlight, and wikilinks; live word counts ignore frontmatter and the title heading. Markdown stays the source of truth with lossless wikilink encoding.
+- **PDF sources and marks:** PDF files in a vault are indexed as read-only source notes with an in-app viewer, page navigation, and passage marks written to `.cortex/pdf-marks.json` (live vaults) or IndexedDB (static/device vaults). Marks append citations such as `[[Book.pdf#page=12|Book, p. 12]]`.
+- **Book shelf:** books and PDF sources appear on a shelf with reading filters, page counts, and plain Markdown frontmatter.
+- **Rho network look:** new dedicated shader in `web/js/scene-shaders.js` draws a monochrome wireframe graticule sphere at the core of silver particle rings, with monochrome stars, edges, grid, and scanlines; Galaxy and Quasar looks stay available.
+- **Landing page revamp:** `site/` now leads with a layered WebGPU hero built with the Shaders engine, with a WebGL observatory fallback and static layered fallback under reduced motion, refreshed showcase and feature sections, platform-aware downloads, and a strict CSP with no inline styles.
+- **Workspace hygiene:** the landing page and classic studio remain build-free, deterministic, and version-locked at 3.0.1.
 
 ## 2.5.1 — Notes Studio keeps unsaved edits when the open note is reopened
 

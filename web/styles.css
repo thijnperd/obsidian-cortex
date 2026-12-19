@@ -5308,6 +5308,12 @@ body.panel-expanded .panel-scroll {
 .confirm-copy { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
 
 /* ---------- Rich text editor (Tiptap) ---------- */
+.ProseMirror { position: relative; word-wrap: break-word; white-space: pre-wrap; white-space: break-spaces; font-variant-ligatures: none; }
+.ProseMirror [contenteditable="false"] { white-space: normal; }
+.ProseMirror pre { white-space: pre-wrap; }
+.ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; margin: 0; }
+.ProseMirror-gapcursor:after { content: ""; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid var(--line-strong); }
+.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
 .rich-editor { position: relative; display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 .rich-surface { min-height: 300px; }
 .rich-editor-content {

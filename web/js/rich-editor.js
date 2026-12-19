@@ -122,6 +122,8 @@ export function mountRichEditor(host, {
 
   const editor = new Editor({
     element: surface,
+    // The strict CSP forbids injected inline <style> tags; the base rules live in styles.css.
+    injectCSS: false,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4] },
