@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — update channel
+
+- **Choose the product line in About:** Vault settings → About now has an **Update channel** choice between **Cortex 2 — classic (2.x)** and **AI Notebook (3.x)**. The preference is stored locally and passed to both the release check and the Windows installer, so a 2.x install no longer jumps to 3.x by default. The server filters the same release feed by major version and caches each channel separately.
+- **Install still checks the write guard first:** the update installer reads its JSON body after the `x-cortex`/same-origin check, so an unauthenticated POST is rejected as forbidden rather than failing body parsing.
+
 ## 3.0.1 — 3D anatomical Brain model, classic Galaxy glow & dot-flight morphing
 
 - **3D NIH Brain model restored:** Decoded the NIH Human Brain mesh (`BRAIN_MESH`) inside the Astrocortex Three.js stage with its translucent Fresnel-rimmed and raking-light cortical shell, lobe-mapped folder clusters, interior fibre tracts, and **Cortical shell**, **Notes form brain**, and **Force graph** views.

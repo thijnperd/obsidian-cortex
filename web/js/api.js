@@ -180,18 +180,23 @@ export async function about() {
   return readJson(response);
 }
 
-/** The newest stable release; the server asks GitHub and caches the answer. */
-export async function updateInfo() {
-  const response = await fetch('./api/update', { cache: 'no-store' });
+/**
+ * The newest release on one product line; the server asks GitHub and caches
+ * the answer per channel. `classic` follows 2.x, `notebook` follows 3.x+.
+ */
+export async function updateInfo(channel = 'classic') {
+  const response = await fetch(`./api/update?channel=${encodeURIComponent(channel)}`, {
+    cache: 'no-store',
+  });
   return readJson(response);
 }
 
-/** Download, verify and run the Windows installer. */
-export async function installUpdate() {
+/** Download, verify and run the Windows installer for that same channel. */
+export async function installUpdate(channel = 'classic') {
   const response = await fetch('./api/update', {
     method: 'POST',
     headers: WRITE_HEADERS,
-    body: '{}',
+    body: JSON.stringify({ channel }),
   });
   return readJson(response);
 }

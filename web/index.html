@@ -481,6 +481,12 @@
             Check for updates automatically on launch
           </label>
           <p class="field-help" id="settings-update-help">Reads GitHub's public release feed once per launch. Turn off for strictly offline sessions, or start with <code>--offline</code>.</p>
+          <label class="field-label" for="settings-update-channel">Update channel</label>
+          <select class="field-input" id="settings-update-channel" aria-describedby="settings-update-channel-help">
+            <option value="classic">Cortex 2 — classic (2.x)</option>
+            <option value="notebook">AI Notebook (3.x)</option>
+          </select>
+          <p class="field-help" id="settings-update-channel-help">Both products ship from this repository. A 2.x install only moves to 3.x when you choose AI Notebook; switching back keeps the installed app until you reinstall 2.x.</p>
           <div class="settings-actions">
             <button class="btn" id="settings-update" type="button">Check for updates</button>
           </div>
