@@ -19,6 +19,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
+use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Query, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 use axum::middleware::{self, Next};
@@ -35,7 +36,7 @@ use cortex_core::graph::GraphData;
 use cortex_core::layout::LayoutOptions;
 use cortex_core::registry::{self, Registry};
 use cortex_core::search::{Hit, SearchIndex};
-use cortex_core::store::{self, MAX_NOTE_BYTES};
+use cortex_core::store::{self, MAX_NOTE_BYTES, MAX_PDF_BYTES};
 use cortex_core::synthesis::{self, Evidence, Template, MAX_EVIDENCE};
 use cortex_core::vault::{fingerprint_of, ScanOptions};
 use cortex_core::Vault;
@@ -44,7 +45,8 @@ use crate::assets;
 use crate::desktop;
 use crate::{instance, mcp_setup, update, version};
 
-const MAX_BODY: usize = MAX_NOTE_BYTES as usize + 64 * 1024;
+const MAX_BODY: usize = MAX_PDF_BYTES as usize + 128 * 1024;
+const MAX_MARKS_BYTES: usize = 2 * 1024 * 1024;
 /// Stat-only check. Cheap enough to feel instant without an OS watcher crate,
 /// and it behaves the same on network shares and every platform.
 const WATCH_INTERVAL: Duration = Duration::from_millis(400);
@@ -190,6 +192,17 @@ struct SaveRequest {
     id: Option<String>,
     title: Option<String>,
     content: String,
+    /// Optional folder for a new note; ignored when `id` is present.
+    folder: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PdfMarksRequest {
+    vault: Option<String>,
+    id: String,
+    #[serde(default)]
+    marks: Vec<serde_json::Value>,
+    pages: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -359,9 +372,9 @@ pub async fn serve_with(
     }
 
     let csp = if config.allow_framing {
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *"
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors *"
     } else {
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
     };
     let csp = HeaderValue::from_str(csp)
         .unwrap_or_else(|_| HeaderValue::from_static("default-src 'none'"));
@@ -381,10 +394,14 @@ pub async fn serve_with(
         .route("/api/events", get(api_events))
         .route("/api/graph", get(api_graph))
         .route("/api/daily", post(api_daily))
-        .route("/api/note", get(api_note))
+        .route("/api/note", get(api_note).post(api_save).delete(api_delete))
+        .route("/api/pdf", get(api_pdf).post(api_pdf_import))
+        .route(
+            "/api/pdf/marks",
+            get(api_pdf_marks).post(api_pdf_marks_save),
+        )
         .route("/api/search", get(api_search))
         .route("/api/version", get(api_version))
-        .route("/api/note", post(api_save))
         .route("/api/synthesize", post(api_synthesize))
         .route("/api/health", get(api_health))
         .fallback(static_asset)
@@ -1266,13 +1283,18 @@ async fn api_note(State(state): State<AppState>, Query(query): Query<NoteQuery>)
             snippet: None,
         });
 
-    // Read the raw file for editing so frontmatter survives a save.
-    let root = handle.root.clone();
-    let note_id = note.id.clone();
-    let raw = tokio::task::spawn_blocking(move || store::read_note(&root, &note_id))
-        .await
-        .ok()
-        .and_then(|result| result.ok());
+    // Read the raw file for editing so frontmatter survives a save. PDF notes
+    // are binary sources, not editable Markdown.
+    let raw = if note.kind.as_deref() == Some("pdf") {
+        None
+    } else {
+        let root = handle.root.clone();
+        let note_id = note.id.clone();
+        tokio::task::spawn_blocking(move || store::read_note(&root, &note_id))
+            .await
+            .ok()
+            .and_then(|result| result.ok())
+    };
 
     let detail = NoteDetail {
         id: note.id.clone(),
@@ -1507,7 +1529,12 @@ async fn api_save(
         });
     }
 
-    let SaveRequest { id, title, content } = payload;
+    let SaveRequest {
+        id,
+        title,
+        content,
+        folder,
+    } = payload;
     let root = handle.root.clone();
     let write = tokio::task::spawn_blocking(move || -> cortex_core::Result<String> {
         let id = match id.as_deref().map(str::trim).filter(|id| !id.is_empty()) {
@@ -1518,7 +1545,20 @@ async fn api_save(
                 if title.is_empty() {
                     return Err(cortex_core::Error::InvalidPath("title required".into()));
                 }
-                let base = store::slugify(title);
+                let slug = store::slugify(title);
+                let folder = folder
+                    .as_deref()
+                    .map(str::trim)
+                    .map(|value| value.trim_matches('/'))
+                    .filter(|value| !value.is_empty());
+                let base = match folder {
+                    Some(folder) => {
+                        // Validate the folder before unique_id loops over candidates.
+                        store::note_path(&root, &format!("{folder}/placeholder"))?;
+                        format!("{folder}/{slug}")
+                    }
+                    None => slug,
+                };
                 store::unique_id(&root, &base)
             }
         };
@@ -1540,6 +1580,348 @@ async fn api_save(
         ),
         Err(_) => error_response(cortex_core::Error::Vault("reindex failed".into())),
     }
+}
+
+async fn api_delete(
+    State(state): State<AppState>,
+    Query(query): Query<NoteQuery>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(rejection) = begin_write(&state, &headers).await {
+        return rejection;
+    }
+    let Some(handle) = find_vault(&state, query.vault.as_deref()).await else {
+        return no_vault();
+    };
+    let snapshot = handle.current().await;
+    let Some(index) = snapshot.vault.index_of(&query.id) else {
+        return error_response(cortex_core::Error::NotFound);
+    };
+    let id = snapshot.vault.notes[index].id.clone();
+    drop(snapshot);
+    let root = handle.root.clone();
+    let write_id = id.clone();
+    let write = tokio::task::spawn_blocking(move || -> cortex_core::Result<()> {
+        store::delete_note(&root, &write_id)?;
+        if write_id.to_ascii_lowercase().ends_with(".pdf") {
+            let _ = store::remove_pdf_marks(&root, &write_id);
+        }
+        Ok(())
+    })
+    .await;
+    match write {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return error_response(error),
+        Err(_) => return error_response(cortex_core::Error::Vault("delete task failed".into())),
+    }
+
+    match rebuild(&handle).await {
+        Ok(version) => json_response(
+            StatusCode::OK,
+            json!({ "ok": true, "id": id, "version": version }).to_string(),
+        ),
+        Err(_) => error_response(cortex_core::Error::Vault("reindex failed".into())),
+    }
+}
+
+async fn api_pdf(State(state): State<AppState>, Query(query): Query<NoteQuery>) -> Response {
+    let Some(handle) = find_vault(&state, query.vault.as_deref()).await else {
+        return no_vault();
+    };
+    let snapshot = handle.current().await;
+    let Some(index) = snapshot.vault.index_of(&query.id) else {
+        return error_response(cortex_core::Error::NotFound);
+    };
+    let note = &snapshot.vault.notes[index];
+    if note.kind.as_deref() != Some("pdf") {
+        return error_response(cortex_core::Error::NotFound);
+    }
+    let root = handle.root.clone();
+    let id = note.id.clone();
+    drop(snapshot);
+    let read = tokio::task::spawn_blocking(move || store::read_pdf(&root, &id)).await;
+    match read {
+        Ok(Ok(bytes)) => {
+            let mut response = bytes.into_response();
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/pdf"),
+            );
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+        Ok(Err(error)) => error_response(error),
+        Err(_) => error_response(cortex_core::Error::Vault("read task failed".into())),
+    }
+}
+
+async fn api_pdf_import(
+    State(state): State<AppState>,
+    Query(query): Query<VaultQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Some(rejection) = begin_write(&state, &headers).await {
+        return rejection;
+    }
+    let Some(handle) = find_vault(&state, query.vault.as_deref()).await else {
+        return no_vault();
+    };
+    let Some(raw_name) = header_text(&headers, "x-cortex-filename") else {
+        return bad_request("file name required");
+    };
+    if raw_name.is_empty()
+        || raw_name.chars().count() > 200
+        || raw_name.chars().any(char::is_control)
+    {
+        return bad_request("invalid file name");
+    }
+    if !raw_name.to_ascii_lowercase().ends_with(".pdf") {
+        return bad_request("only .pdf files can be imported as PDF sources");
+    }
+    let title = sanitize_pdf_title(&raw_name[..raw_name.len() - 4]);
+    let folder = match header_text(&headers, "x-cortex-folder")
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        None => "Books".to_string(),
+        Some(raw) => match sanitize_pdf_folder(raw) {
+            Some(folder) => folder,
+            None => return bad_request("invalid folder"),
+        },
+    };
+    if body.len() as u64 > MAX_PDF_BYTES {
+        return error_response(cortex_core::Error::TooLarge {
+            limit: MAX_PDF_BYTES,
+        });
+    }
+    if !body.starts_with(b"%PDF-") {
+        return bad_request("file is not a PDF");
+    }
+
+    let base = format!("{folder}/{title}");
+    let root = handle.root.clone();
+    let folder_out = folder.clone();
+    let title_out = title.clone();
+    let write = tokio::task::spawn_blocking(move || -> cortex_core::Result<String> {
+        let id = store::unique_pdf_id(&root, &base);
+        store::write_pdf(&root, &id, &body)?;
+        Ok(id)
+    })
+    .await;
+    let id = match write {
+        Ok(Ok(id)) => id,
+        Ok(Err(error)) => return error_response(error),
+        Err(_) => return error_response(cortex_core::Error::Vault("write task failed".into())),
+    };
+    match rebuild(&handle).await {
+        Ok(version) => json_response(
+            StatusCode::OK,
+            json!({
+                "id": id,
+                "title": title_out,
+                "folder": folder_out,
+                "version": version,
+            })
+            .to_string(),
+        ),
+        Err(_) => error_response(cortex_core::Error::Vault("reindex failed".into())),
+    }
+}
+
+async fn api_pdf_marks(State(state): State<AppState>, Query(query): Query<NoteQuery>) -> Response {
+    let Some(handle) = find_vault(&state, query.vault.as_deref()).await else {
+        return no_vault();
+    };
+    let snapshot = handle.current().await;
+    let Some(index) = snapshot.vault.index_of(&query.id) else {
+        return error_response(cortex_core::Error::NotFound);
+    };
+    let note = &snapshot.vault.notes[index];
+    if note.kind.as_deref() != Some("pdf") {
+        return error_response(cortex_core::Error::NotFound);
+    }
+    let id = note.id.clone();
+    let root = handle.root.clone();
+    drop(snapshot);
+    let read = tokio::task::spawn_blocking(move || store::read_pdf_marks(&root)).await;
+    let existing = match read {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => return error_response(error),
+        Err(_) => return error_response(cortex_core::Error::Vault("read task failed".into())),
+    };
+    let value: serde_json::Value = existing
+        .as_deref()
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_else(|| json!({}));
+    let entry = value.get("files").and_then(|files| files.get(&id));
+    let pages = entry
+        .and_then(|entry| entry.get("pages"))
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let marks = entry
+        .and_then(|entry| entry.get("marks"))
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    json_response(
+        StatusCode::OK,
+        json!({ "pages": pages, "marks": marks }).to_string(),
+    )
+}
+
+async fn api_pdf_marks_save(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<PdfMarksRequest>,
+) -> Response {
+    if let Some(rejection) = begin_write(&state, &headers).await {
+        return rejection;
+    }
+    let Some(handle) = find_vault(&state, payload.vault.as_deref()).await else {
+        return no_vault();
+    };
+    let id = payload.id.trim().to_string();
+    if id.is_empty() || id.chars().count() > 400 {
+        return bad_request("invalid PDF id");
+    }
+    if payload.marks.len() > 500 {
+        return bad_request("too many marks on one PDF");
+    }
+    let snapshot = handle.current().await;
+    let Some(index) = snapshot.vault.index_of(&id) else {
+        return error_response(cortex_core::Error::NotFound);
+    };
+    let note = &snapshot.vault.notes[index];
+    if note.kind.as_deref() != Some("pdf") {
+        return error_response(cortex_core::Error::NotFound);
+    }
+    let canonical_id = note.id.clone();
+    drop(snapshot);
+    let root = handle.root.clone();
+    let marks = payload.marks;
+    let pages = payload.pages;
+    let write = tokio::task::spawn_blocking(move || -> cortex_core::Result<()> {
+        let existing = store::read_pdf_marks(&root)?;
+        let mut value: serde_json::Value = existing
+            .as_deref()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+            .filter(|value: &serde_json::Value| value.is_object())
+            .unwrap_or_else(|| json!({ "version": 1, "files": {} }));
+        let object = value.as_object_mut().ok_or_else(|| {
+            cortex_core::Error::InvalidPath("marks store is not an object".into())
+        })?;
+        object.insert("version".into(), json!(1));
+        let files = object
+            .entry("files".to_string())
+            .or_insert_with(|| json!({}));
+        if !files.is_object() {
+            *files = json!({});
+        }
+        if let Some(files) = files.as_object_mut() {
+            files.insert(canonical_id, json!({ "pages": pages, "marks": marks }));
+        }
+        let text = value.to_string();
+        if text.len() > MAX_MARKS_BYTES {
+            return Err(cortex_core::Error::TooLarge {
+                limit: MAX_MARKS_BYTES as u64,
+            });
+        }
+        store::write_pdf_marks(&root, &text)
+    })
+    .await;
+    match write {
+        Ok(Ok(())) => json_response(StatusCode::OK, r#"{"ok":true}"#.to_string()),
+        Ok(Err(error)) => error_response(error),
+        Err(_) => error_response(cortex_core::Error::Vault("write task failed".into())),
+    }
+}
+
+fn percent_decode(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = raw.get(index + 1..index + 3)?;
+            let value = u8::from_str_radix(hex, 16).ok()?;
+            if value == 0 {
+                return None;
+            }
+            out.push(value);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .and_then(percent_decode)
+}
+
+fn sanitize_pdf_label(raw: &str, limit: usize) -> String {
+    let mut out = String::new();
+    let mut pending_space = false;
+    for ch in raw.chars() {
+        if ch.is_control() || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+            pending_space = true;
+            continue;
+        }
+        if ch.is_whitespace() {
+            pending_space = true;
+            continue;
+        }
+        if pending_space && !out.is_empty() {
+            out.push(' ');
+        }
+        pending_space = false;
+        out.push(ch);
+        if out.chars().count() >= limit {
+            break;
+        }
+    }
+    out.trim().to_string()
+}
+
+fn sanitize_pdf_title(stem: &str) -> String {
+    let clean = sanitize_pdf_label(stem, 100);
+    let trimmed = clean.trim_matches(|ch: char| ch == '.' || ch.is_whitespace());
+    if trimmed.is_empty() {
+        "document".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn sanitize_pdf_folder(raw: &str) -> Option<String> {
+    let raw = raw.trim().trim_matches('/');
+    if raw.is_empty() || raw.contains('\\') || raw.contains('\0') {
+        return None;
+    }
+    let mut segments = Vec::new();
+    for segment in raw.split('/') {
+        let trimmed = segment.trim();
+        if trimmed.is_empty() || trimmed.starts_with('.') || trimmed.chars().any(char::is_control) {
+            return None;
+        }
+        let clean = sanitize_pdf_label(trimmed, 120);
+        if clean.is_empty() || clean.starts_with('.') {
+            return None;
+        }
+        segments.push(clean);
+        if segments.len() > 8 {
+            return None;
+        }
+    }
+    Some(segments.join("/"))
 }
 
 async fn api_synthesize(
@@ -1687,5 +2069,35 @@ mod tests {
         assert_eq!(a, vault_id(Path::new("/tmp/notes")));
         assert_ne!(a, vault_id(Path::new("/tmp/other")));
         assert_eq!(a.len(), 16);
+    }
+
+    #[test]
+    fn decodes_upload_headers_and_sanitizes_pdf_names() {
+        assert_eq!(
+            percent_decode("Some%20Book.pdf").as_deref(),
+            Some("Some Book.pdf")
+        );
+        assert_eq!(
+            percent_decode("Books%2FReading").as_deref(),
+            Some("Books/Reading")
+        );
+        assert_eq!(
+            percent_decode("%E4%B8%AD%E6%96%87.pdf").as_deref(),
+            Some("中文.pdf")
+        );
+        assert_eq!(percent_decode("bad%2"), None);
+        assert_eq!(percent_decode("bad%00name").as_deref(), None);
+        assert_eq!(
+            sanitize_pdf_title("  Deep: Work / Rules?  "),
+            "Deep Work Rules"
+        );
+        assert_eq!(sanitize_pdf_title("..."), "document");
+        assert_eq!(
+            sanitize_pdf_folder("Books/Reading").as_deref(),
+            Some("Books/Reading")
+        );
+        assert_eq!(sanitize_pdf_folder("../Books"), None);
+        assert_eq!(sanitize_pdf_folder("Books/.hidden"), None);
+        assert_eq!(sanitize_pdf_folder("Books\\x"), None);
     }
 }

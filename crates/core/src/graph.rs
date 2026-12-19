@@ -51,6 +51,8 @@ pub struct Node {
     pub title: String,
     pub folder: String,
     pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, String>,
     pub created: String,
@@ -154,6 +156,7 @@ impl GraphData {
                     title: note.title.clone(),
                     folder: note.folder.clone(),
                     tags: note.tags.iter().take(6).cloned().collect(),
+                    kind: note.kind.clone(),
                     properties: note.properties.clone(),
                     created: note.created.clone(),
                     words: note.words,

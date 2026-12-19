@@ -1,6 +1,11 @@
 // Minimal column-major matrix / vector helpers (no dependency, no allocation
 // in the hot path).
 
+/** Shader time only moves when motion is allowed; reduced motion freezes it. */
+export function advanceShaderTime(time, dt, moving) {
+  return moving ? time + dt : time;
+}
+
 export function perspective(out, fovy, aspect, near, far) {
   const f = 1 / Math.tan(fovy / 2);
   out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;

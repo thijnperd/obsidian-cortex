@@ -54,6 +54,163 @@ export function highlightMentionSnippet(rawSnippet, targetTitle) {
     .join('');
 }
 
+const NAV_FIELDS = [
+  ['up', 'Up', '↑'],
+  ['parent', 'Parent', '↑'],
+  ['prev', 'Previous', '←'],
+  ['previous', 'Previous', '←'],
+  ['next', 'Next', '→'],
+  ['down', 'Down', '↓'],
+];
+
+/** Parse a frontmatter navigation value into candidate note titles. */
+export function parseNoteRefs(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return [];
+  const unquoted = text.replace(/^["']|["']$/g, '').trim();
+  const clean = (value) => String(value || '')
+    .split('|')[0]
+    .replace(/\\+$/, '')
+    .split(/[#^]/)[0]
+    .trim();
+  const wiki = [...unquoted.matchAll(/\[\[([^\]]+)\]\]/g)].map((match) => clean(match[1])).filter(Boolean);
+  if (wiki.length) return wiki;
+  return unquoted
+    .replace(/^\[(.*)\]$/s, '$1')
+    .split(',')
+    .map((part) => clean(part.replace(/^["']|["']$/g, '')))
+    .filter(Boolean);
+}
+
+/**
+ * Resolve typed frontmatter links (up, parent, prev, previous, next, down).
+ * Self links, duplicate targets and circular pairs are safe: each target is
+ * shown at most once and never loops back to the current note.
+ */
+export function typedNavigation(properties, { currentId = '', resolve, getNode } = {}) {
+  const props = properties || {};
+  const seen = new Set(currentId ? [String(currentId).toLowerCase()] : []);
+  const items = [];
+  for (const [key, label, arrow] of NAV_FIELDS) {
+    for (const ref of parseNoteRefs(props[key])) {
+      const id = resolve ? resolve(ref) : ref;
+      if (!id) continue;
+      const lower = String(id).toLowerCase();
+      if (seen.has(lower)) continue;
+      const node = getNode ? getNode(id) : { id, title: id, folder: '' };
+      if (!node) continue;
+      seen.add(lower);
+      items.push({
+        id: node.id || id,
+        title: node.title || id,
+        folder: node.folder || '',
+        snippet: node.excerpt || node.snippet || undefined,
+        key,
+        relation: label,
+        arrow,
+      });
+    }
+  }
+  return items;
+}
+
+function clampPercent(value) {
+  if (!Number.isFinite(value)) return null;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function parsePercent(raw) {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!text) return null;
+  const hasPercent = text.includes('%');
+  const num = Number.parseFloat(text.replace('%', '').replace(',', '.'));
+  if (!Number.isFinite(num)) return null;
+  if (hasPercent) return clampPercent(num);
+  if (num > 0 && num <= 1) return clampPercent(num * 100);
+  return clampPercent(num);
+}
+
+function positiveInt(raw) {
+  const num = Number.parseInt(String(raw ?? '').replace(/[^\d]/g, ''), 10);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+/** Derive book metadata and reading progress from graph note properties. */
+export function bookInfo(node = {}) {
+  const props = node.properties || {};
+  const tags = (node.tags || []).map((tag) => String(tag).toLowerCase());
+  const isPdf = node.kind === 'pdf' || String(props.type || '').toLowerCase() === 'pdf' || /\.pdf$/i.test(node.id || '');
+  if (isPdf) {
+    return {
+      isBook: true,
+      isPdf: true,
+      status: 'pdf',
+      statusLabel: 'PDF source',
+      progress: null,
+      pages: null,
+      currentPage: null,
+      author: '',
+    };
+  }
+  const isBook = String(props.type || node.kind || '').toLowerCase() === 'book' || tags.includes('book');
+  if (!isBook) return { isBook: false };
+  const pages = positiveInt(props.pages);
+  const currentPage = positiveInt(props.current_page ?? props.page);
+  let progress = parsePercent(props.progress);
+  if (progress === null && pages && currentPage !== null) {
+    progress = clampPercent((currentPage / pages) * 100);
+  }
+  const rawStatus = String(props.status || node.status || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-');
+  let status = 'to-read';
+  if (['finished', 'done', 'read', 'complete', 'completed'].includes(rawStatus)) status = 'finished';
+  else if (['reading', 'in-progress', 'reading-now', 'started', 'current'].includes(rawStatus)) status = 'reading';
+  else if (progress !== null) status = progress >= 100 ? 'finished' : progress > 0 ? 'reading' : 'to-read';
+  if (rawStatus === 'finished' && progress === null) progress = 100;
+  return {
+    isBook: true,
+    status,
+    statusLabel: status === 'finished' ? 'Finished' : status === 'reading' ? 'Reading' : 'To read',
+    progress,
+    pages,
+    currentPage,
+    author: props.author || '',
+  };
+}
+
+/** Build the deterministic book list shown in the Library Books subview. */
+export function bookShelfItems(nodes = []) {
+  const priority = { reading: 0, 'to-read': 1, finished: 2 };
+  return nodes
+    .map((node) => {
+      const info = bookInfo(node);
+      if (!info.isBook) return null;
+      return {
+        id: node.id,
+        title: node.title || node.id,
+        folder: node.folder || '',
+        excerpt: node.excerpt || '',
+        tags: node.tags || [],
+        ...info,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) =>
+      (priority[a.status] ?? 9) - (priority[b.status] ?? 9)
+      || String(a.title).localeCompare(String(b.title)));
+}
+
+export function filterBooks(books = [], filter = 'all') {
+  if (filter === 'pdf') return books.filter((book) => book.isPdf);
+  if (filter === 'reading' || filter === 'finished') {
+    return books.filter((book) => !book.isPdf && book.status === filter);
+  }
+  return books;
+}
+
 export function renderPinnedSidebar(
   container,
   blockEl,
@@ -534,12 +691,15 @@ function connectionItemsHtml(notes, empty, { targetTitle = '', allowLinkMention 
       const linkBtn = allowLinkMention
         ? `<button type="button" class="relation-link-btn" data-link-mention-id="${escapeHtml(note.id)}" title="Convert this plain-text mention into [[${escapeHtml(targetTitle)}]]">Link</button>`
         : '';
+      const meta = note.relation
+        ? `<span class="relation-kind">${note.arrow ? `<span class="relation-arrow" aria-hidden="true">${escapeHtml(note.arrow)}</span>` : ''}${escapeHtml(note.relation)}</span>`
+        : `<span class="relation-folder">${escapeHtml(note.folder)}</span>`;
       return (
-        `<div class="relation-card">` +
+        `<div class="relation-card${note.relation ? ' is-typed' : ''}">` +
         `<div class="relation-top">` +
         `<button type="button" class="relation" data-note-id="${escapeHtml(note.id)}">` +
         `<span class="relation-title">${escapeHtml(note.title)}</span>` +
-        `<span class="relation-folder">${escapeHtml(note.folder)}</span></button>` +
+        `${meta}</button>` +
         `${linkBtn}</div>` +
         `${snippetHtml}</div>`
       );
@@ -550,6 +710,14 @@ function connectionItemsHtml(notes, empty, { targetTitle = '', allowLinkMention 
 
 function connectionsHtml(detail, writable = false) {
   const groups = [];
+  if (detail.trail && detail.trail.length) {
+    groups.push({
+      id: 'trail',
+      label: 'Trail',
+      notes: detail.trail,
+      empty: 'No typed links on this note.',
+    });
+  }
   if (detail.kind && detail.evidence) {
     groups.push({
       id: 'sources',
@@ -564,6 +732,14 @@ function connectionsHtml(detail, writable = false) {
     notes: detail.backlinks || [],
     empty: 'No note links here yet.',
   });
+  if (detail.outgoing && detail.outgoing.length) {
+    groups.push({
+      id: 'outgoing',
+      label: 'Outgoing',
+      notes: detail.outgoing,
+      empty: 'No outgoing links yet.',
+    });
+  }
   if (detail.mentions && detail.mentions.length) {
     groups.push({
       id: 'mentions',
@@ -1033,6 +1209,7 @@ export function renderNotesStudioCanvas(
     return;
   }
 
+  const isPdf = detail.kind === 'pdf' || /\.pdf$/i.test(detail.id || '');
   const words = Number(detail.words) || 0;
   const readMin = Math.max(1, Math.round(words / 200));
   const outLinks = (detail.links || []).length;
@@ -1067,8 +1244,10 @@ export function renderNotesStudioCanvas(
       </div>
       <div class="studio-meta-row">
         <span>${escapeHtml(detail.created || 'Undated')}</span>
-        <span data-studio-words>${words} words</span>
-        <span data-studio-readtime>~${readMin} min read</span>
+        ${isPdf
+          ? `<span class="studio-pdf-kind">PDF source</span><span data-studio-pdf-pages>PDF</span>`
+          : `<span data-studio-words>${words} words</span>
+        <span data-studio-readtime>~${readMin} min read</span>`}
         <span>${totalLinks} ${totalLinks === 1 ? 'link' : 'links'} (${inLinks} in · ${outLinks} out)</span>
         ${tagsHtml ? `<div class="studio-tags">${tagsHtml}</div>` : ''}
       </div>
@@ -1076,6 +1255,14 @@ export function renderNotesStudioCanvas(
     </div>
   `;
 
+  const titleHtml = `<h1 class="studio-doc-title studio-live-title">${escapeHtml(detail.title)}</h1>`;
+  const docTopWithTitle = docTopHtml.replace('<div class="studio-meta-row">', `${titleHtml}\n      <div class="studio-meta-row">`);
+  const headerHtmlForEditing = `
+    <header class="studio-doc-head studio-doc-head-edit">
+      ${docTopWithTitle}
+      ${propsHtml}
+    </header>
+  `;
   const headerHtml = `
     <header class="studio-doc-head">
       ${docTopHtml}
@@ -1086,11 +1273,24 @@ export function renderNotesStudioCanvas(
   const effectiveMode = !writable ? 'read' : viewMode;
 
   let bodyHtml = '';
-  if (effectiveMode === 'live') {
+  if (isPdf) {
+    bodyHtml = `
+      <article class="studio-article studio-article-pdf" aria-label="PDF source">
+        <header class="studio-doc-head studio-pdf-head">
+          ${docTopHtml}
+          <div class="studio-pdf-title-row">
+            <h1 class="studio-doc-title">${escapeHtml(detail.title)}</h1>
+            <span class="studio-pdf-badge">Native PDF source</span>
+          </div>
+        </header>
+        <div class="studio-pdf-host" id="studio-pdf-host"></div>
+      </article>
+    `;
+  } else if (effectiveMode === 'live') {
     bodyHtml = `
       <article class="studio-article studio-article-live">
+        ${headerHtmlForEditing}
         <div class="editor-bar studio-editor-bar" id="studio-editor-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Markdown formatting">${editorToolbarHtml()}</div>
-        ${docTopHtml}
         <div class="studio-live-host" id="studio-live-host"></div>
       </article>
     `;
@@ -1113,7 +1313,7 @@ export function renderNotesStudioCanvas(
     bodyHtml = `
       <div class="studio-split-layout">
         <section class="studio-editor-col" aria-label="Markdown editor">
-          ${headerHtml}
+          ${headerHtmlForEditing}
           <div class="editor-bar studio-editor-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Markdown formatting">${editorToolbarHtml()}</div>
           <div class="editor-host studio-editor-host">
             <textarea class="editor studio-editor" id="studio-editor" spellcheck="false" aria-label="Note Markdown source">${escapeHtml(draft)}</textarea>
@@ -1130,7 +1330,7 @@ export function renderNotesStudioCanvas(
   } else {
     bodyHtml = `
       <article class="studio-article studio-article-edit">
-        ${headerHtml}
+        ${headerHtmlForEditing}
         <div class="editor-bar studio-editor-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Markdown formatting">${editorToolbarHtml()}</div>
         <div class="editor-host studio-editor-host">
           <textarea class="editor studio-editor studio-editor-full" id="studio-editor" spellcheck="true" aria-label="Note Markdown source">${escapeHtml(draft)}</textarea>
@@ -1279,6 +1479,16 @@ export function renderNotesStudioInspector(
   } else if (activeTab === 'links') {
     const wrap = document.createElement('div');
     wrap.className = 'inspector-section';
+
+    if (detail.trail && detail.trail.length) {
+      const kt = document.createElement('p');
+      kt.className = 'inspector-kicker';
+      kt.textContent = `Typed trail (${detail.trail.length})`;
+      const ct = document.createElement('div');
+      ct.className = 'inspector-cards';
+      ct.innerHTML = connectionItemsHtml(detail.trail, '');
+      wrap.append(kt, ct);
+    }
 
     if (detail.evidence && detail.evidence.length) {
       const k1 = document.createElement('p');
@@ -1651,6 +1861,211 @@ export function renderBento(container, graph, hidden, { onOpen, onFolder, palett
 
     container.appendChild(cell);
   });
+}
+
+const BOOK_PALETTES = [
+  ['#1d4f59', '#123840', '#cfe4cf'],
+  ['#a34f2d', '#78351d', '#f2d3a7'],
+  ['#3f426f', '#2a2d51', '#e3d3a3'],
+  ['#506c50', '#344a3a', '#e3e4bd'],
+  ['#6a3b52', '#4a293d', '#e9c9bb'],
+  ['#355872', '#243d52', '#c5ddec'],
+];
+
+function hashText(value) {
+  let hash = 2166136261;
+  for (const char of String(value || '')) {
+    hash ^= char.codePointAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function bookCoverArt(seed) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'book-cover-art');
+  svg.setAttribute('viewBox', '0 0 200 260');
+  svg.setAttribute('aria-hidden', 'true');
+  const add = (tag, attrs) => {
+    const el = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+    svg.appendChild(el);
+  };
+  const variant = seed % 3;
+  if (variant === 0) {
+    for (let i = 0; i < 9; i += 1) {
+      add('circle', { cx: 50, cy: 228, r: 34 + i * 19, fill: 'none', 'stroke-width': 2.1 });
+    }
+  } else if (variant === 1) {
+    for (let i = 0; i < 11; i += 1) {
+      const offset = i * 13;
+      add('path', {
+        d: `M-20 ${172 + offset} C 35 ${120 + offset}, 78 ${205 + offset}, 125 ${150 + offset} S 190 ${112 + offset}, 230 ${142 + offset}`,
+        fill: 'none',
+        'stroke-width': 2.1,
+      });
+    }
+  } else {
+    for (let i = 0; i < 8; i += 1) {
+      add('circle', { cx: 104, cy: 154, r: 22 + i * 21, fill: 'none', 'stroke-width': 2.1 });
+    }
+  }
+  return svg;
+}
+
+/** Render the Library Books subview with local CSS/SVG covers, sources and progress. */
+export function renderBookShelf(container, books, {
+  filter = 'all',
+  onOpen,
+  onEdit,
+  onDelete,
+  onNew,
+  onImport,
+  canManage = false,
+} = {}) {
+  container.textContent = '';
+  if (!books.length) {
+    const empty = document.createElement('div');
+    empty.className = 'bento-empty book-empty';
+    const title = document.createElement('h2');
+    title.textContent = filter === 'all' ? 'No books in this vault yet' : 'No books match this filter';
+    const body = document.createElement('p');
+    body.textContent = filter === 'all'
+      ? 'Create a book note, import Markdown books, or add a PDF source to start your shelf.'
+      : 'Try All, or update the reading status in the note frontmatter.';
+    empty.append(title, body);
+    if (filter === 'all' && canManage) {
+      const actions = document.createElement('div');
+      actions.className = 'book-empty-actions';
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'btn btn-primary';
+      addBtn.textContent = 'New book';
+      addBtn.addEventListener('click', () => onNew?.());
+      const importBtn = document.createElement('button');
+      importBtn.type = 'button';
+      importBtn.className = 'btn';
+      importBtn.textContent = 'Import file';
+      importBtn.addEventListener('click', () => onImport?.());
+      actions.append(addBtn, importBtn);
+      empty.appendChild(actions);
+    }
+    container.appendChild(empty);
+    return;
+  }
+
+  const shelf = document.createElement('div');
+  shelf.className = 'book-shelf';
+  for (const book of books) {
+    const seed = hashText(`${book.id}:${book.title}`);
+    const palette = book.isPdf ? ['#1d3347', '#315d7a', '#9ed8ef'] : BOOK_PALETTES[seed % BOOK_PALETTES.length];
+    const card = document.createElement('article');
+    card.className = `book-card${book.isPdf ? ' is-pdf' : ''}`;
+    card.dataset.bookId = book.id;
+
+    const cover = document.createElement('button');
+    cover.type = 'button';
+    cover.className = 'book-cover';
+    cover.style.setProperty('--cover-a', palette[0]);
+    cover.style.setProperty('--cover-b', palette[1]);
+    cover.style.setProperty('--cover-line', palette[2]);
+    cover.title = `Open ${book.isPdf ? 'PDF source' : 'book'} ${book.title}`;
+    cover.setAttribute('aria-label', `Open ${book.isPdf ? 'PDF source' : 'book'} ${book.title}`);
+    cover.addEventListener('click', () => onOpen?.(book.id));
+
+    const coverTitle = document.createElement('span');
+    coverTitle.className = 'book-cover-title';
+    coverTitle.textContent = book.title;
+    cover.append(coverTitle, bookCoverArt(seed));
+    if (book.isPdf) {
+      const badge = document.createElement('span');
+      badge.className = 'book-cover-badge';
+      badge.textContent = 'PDF';
+      cover.appendChild(badge);
+    }
+    card.appendChild(cover);
+
+    const meta = document.createElement('div');
+    meta.className = 'book-meta';
+    const label = document.createElement('span');
+    label.className = 'book-progress-label';
+    if (book.isPdf) label.textContent = 'PDF source';
+    else if (book.status === 'finished') label.textContent = 'Finished';
+    else if (book.progress !== null && book.progress !== undefined) label.textContent = `${book.progress}% read`;
+    else label.textContent = 'To read';
+    meta.appendChild(label);
+    if (book.author) {
+      const author = document.createElement('span');
+      author.className = 'book-author';
+      author.textContent = book.author;
+      meta.appendChild(author);
+    }
+    card.appendChild(meta);
+
+    if (!book.isPdf) {
+      const bar = document.createElement('div');
+      bar.className = 'book-progress';
+      bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-label', `${book.title} reading progress`);
+      bar.setAttribute('aria-valuemin', '0');
+      bar.setAttribute('aria-valuemax', '100');
+      const shown = book.status === 'finished' ? 100 : (book.progress ?? 0);
+      bar.setAttribute('aria-valuenow', String(shown));
+      const fill = document.createElement('span');
+      fill.className = 'book-progress-fill';
+      fill.style.setProperty('--book-progress', `${shown}%`);
+      bar.appendChild(fill);
+      card.appendChild(bar);
+    } else {
+      const source = document.createElement('p');
+      source.className = 'book-source-note';
+      source.textContent = 'Read and mark passages in Cortex. Citations link back to your notes.';
+      card.appendChild(source);
+    }
+
+    if (canManage) {
+      const actions = document.createElement('div');
+      actions.className = 'book-card-actions';
+      if (!book.isPdf) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'text-button book-card-action';
+        edit.textContent = 'Edit';
+        edit.title = `Edit ${book.title}`;
+        edit.addEventListener('click', (event) => {
+          event.stopPropagation();
+          onEdit?.(book.id);
+        });
+        actions.appendChild(edit);
+      }
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'text-button book-card-action is-danger';
+      del.textContent = 'Delete';
+      del.title = `Delete ${book.title}`;
+      del.addEventListener('click', (event) => {
+        event.stopPropagation();
+        onDelete?.(book.id);
+      });
+      actions.appendChild(del);
+      card.appendChild(actions);
+    }
+
+    shelf.appendChild(card);
+  }
+  container.appendChild(shelf);
+}
+
+/** Panel body for a PDF source when the side sheet is open outside Notes. */
+export function pdfPanelHtml(detail) {
+  return `
+    <div class="panel-article panel-article-pdf">
+      <p class="note-crumb">PDF source · ${escapeHtml(detail.folder || 'root')}</p>
+      <h1 class="note-title">${escapeHtml(detail.title)}</h1>
+      <div class="panel-pdf-host" id="panel-pdf-host"></div>
+    </div>
+  `;
 }
 
 export function setTimelineDate(text) {

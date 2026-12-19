@@ -199,8 +199,29 @@
 
   <section class="bento" id="bento" hidden aria-labelledby="bento-title">
     <header class="bento-header">
-      <h2 class="bento-heading" id="bento-title">Library</h2>
-      <p class="bento-sub">Browse folders and their most connected notes.</p>
+      <div class="bento-header-top">
+        <div>
+          <h2 class="bento-heading" id="bento-title">Library</h2>
+          <p class="bento-sub" id="bento-sub">Browse folders and their most connected notes.</p>
+        </div>
+        <div class="library-actions" id="library-actions" hidden>
+          <button class="btn btn-primary library-action-btn" id="library-new-book" type="button" title="Create a new book note"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg><span>Book</span></button>
+          <button class="btn library-action-btn" id="library-import" type="button" title="Import Markdown books or PDF sources"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg><span>Import</span></button>
+          <input id="library-import-input" type="file" accept=".md,.markdown,.mdown,.txt,.pdf,text/markdown,text/plain,application/pdf" multiple hidden />
+        </div>
+        <div class="library-controls" id="library-controls" hidden>
+          <div class="library-views" id="library-views" role="group" aria-label="Library view">
+            <button class="library-pill" data-library-view="books" type="button" aria-pressed="true">Books</button>
+            <button class="library-pill" data-library-view="folders" type="button" aria-pressed="false">Folders</button>
+          </div>
+          <div class="library-filters" id="library-filters" role="group" aria-label="Book filter" hidden>
+            <button class="library-pill" data-library-filter="all" type="button" aria-pressed="true">All</button>
+            <button class="library-pill" data-library-filter="reading" type="button" aria-pressed="false">Reading</button>
+            <button class="library-pill" data-library-filter="finished" type="button" aria-pressed="false">Finished</button>
+            <button class="library-pill" data-library-filter="pdf" type="button" aria-pressed="false">PDF sources</button>
+          </div>
+        </div>
+      </div>
     </header>
     <div class="bento-board" id="bento-board"></div>
   </section>
@@ -282,6 +303,11 @@
       <button class="view" data-mode="atlas" type="button" aria-pressed="false" title="Atlas"><svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg><span>Atlas</span></button>
       <button class="view" data-mode="replay" type="button" aria-pressed="false" title="Timeline"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg><span>Timeline</span></button>
     </div>
+    <div class="map-looks" id="map-looks" role="group" aria-label="Galaxy look" hidden>
+      <button class="map-look is-active" data-galaxy-look="classic" type="button" aria-pressed="true" title="Classic Galaxy spiral">Classic</button>
+      <button class="map-look" data-galaxy-look="rho" type="button" aria-pressed="false" title="Rho Network: orbital folder rings">Rho Network</button>
+      <button class="map-look" data-galaxy-look="quasar" type="button" aria-pressed="false" title="Quasar: bright core and twin jets">Quasar</button>
+    </div>
     <div class="map-motion" role="group" aria-label="Map display">
       <button class="icon-button" id="map-pause" type="button" aria-label="Pause motion" title="Pause motion" aria-pressed="false">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5V19M16 5V19"/><path d="M6 4L20 12L6 20Z"/></svg>
@@ -294,6 +320,11 @@
       <button class="icon-button" id="map-zoom-in" type="button" aria-label="Zoom in" title="Zoom in"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
     </div>
   </div>
+
+  <aside class="rho-preview" id="rho-preview" hidden aria-label="Rho network note preview">
+    <button class="rho-preview-close" id="rho-preview-close" type="button" aria-label="Close note preview" title="Close preview">×</button>
+    <div class="rho-preview-body" id="rho-preview-body"></div>
+  </aside>
 
   <div class="section-focus" id="section-focus" hidden>
     <span class="section-focus-name" id="section-focus-name"></span>
@@ -457,6 +488,12 @@
             <button class="choice" data-star-mode="glow" type="button" aria-pressed="true">Glow</button>
             <button class="choice" data-star-mode="anime" type="button" aria-pressed="false">Anime impact</button>
             <button class="choice" data-star-mode="dots" type="button" aria-pressed="false">Dots</button>
+          </div>
+          <p class="field-help">Galaxy look (Classic, Rho Network or Quasar):</p>
+          <div class="choice-row" id="settings-galaxy-look" role="group" aria-label="Galaxy look">
+            <button class="choice" data-galaxy-look="classic" type="button" aria-pressed="true">Classic</button>
+            <button class="choice" data-galaxy-look="rho" type="button" aria-pressed="false">Rho Network</button>
+            <button class="choice" data-galaxy-look="quasar" type="button" aria-pressed="false">Quasar</button>
           </div>
           <p class="field-help">Brain representation:</p>
           <div class="choice-row" id="settings-brain-mode" role="group" aria-label="Brain mode">
@@ -699,9 +736,19 @@
     </header>
     <div class="mobile-more-group" role="group" aria-label="More views">
       <p class="mobile-more-kicker">Views</p>
+      <button class="mobile-sheet-item" data-mobile-mode="universe" type="button"><svg class="icon" aria-hidden="true"><use href="#i-galaxy"></use></svg><span>Galaxy</span></button>
+      <button class="mobile-sheet-item" data-mobile-mode="orbits" type="button"><svg class="icon" aria-hidden="true"><use href="#i-orbits"></use></svg><span>Orbits</span></button>
       <button class="mobile-sheet-item" data-mobile-mode="atlas" type="button"><svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg><span>Atlas map</span></button>
       <button class="mobile-sheet-item" data-mobile-mode="replay" type="button"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg><span>Timeline</span></button>
       <button class="mobile-sheet-item" data-mobile-mode="bento" type="button"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg><span>Library</span></button>
+    </div>
+    <div class="mobile-more-group" role="group" aria-label="Galaxy look">
+      <p class="mobile-more-kicker">Galaxy look</p>
+      <div class="mobile-look-row" id="mobile-galaxy-looks" role="group" aria-label="Galaxy look">
+        <button class="choice is-active" data-galaxy-look="classic" type="button" aria-pressed="true">Classic</button>
+        <button class="choice" data-galaxy-look="rho" type="button" aria-pressed="false">Rho</button>
+        <button class="choice" data-galaxy-look="quasar" type="button" aria-pressed="false">Quasar</button>
+      </div>
     </div>
     <div class="mobile-more-group" role="group" aria-label="Quick actions">
       <p class="mobile-more-kicker">Actions</p>
@@ -711,13 +758,77 @@
     </div>
   </section>
 
+  <div class="compose" id="book-modal" hidden>
+    <form class="compose-box book-modal-box" id="book-form" role="dialog" aria-modal="true" aria-labelledby="book-modal-title">
+      <header class="quick-note-head">
+        <div>
+          <p class="compose-kicker" id="book-modal-kicker">Library</p>
+          <h2 class="quick-note-title" id="book-modal-title">New book</h2>
+        </div>
+        <button class="icon-button" id="book-modal-close" type="button" aria-label="Close book editor"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+      </header>
+      <div class="book-form-grid">
+        <div class="quick-note-field book-field-wide">
+          <label class="field-label" for="book-title">Title</label>
+          <input class="field-input" id="book-title" type="text" placeholder="e.g. The Design of Everyday Things" autocomplete="off" maxlength="160" required />
+        </div>
+        <div class="quick-note-field">
+          <label class="field-label" for="book-author">Author</label>
+          <input class="field-input" id="book-author" type="text" placeholder="Optional" autocomplete="off" maxlength="160" />
+        </div>
+        <div class="quick-note-field">
+          <label class="field-label" for="book-status">Status</label>
+          <select class="field-input" id="book-status">
+            <option value="to-read">To read</option>
+            <option value="reading">Reading</option>
+            <option value="finished">Finished</option>
+          </select>
+        </div>
+        <div class="quick-note-field" id="book-folder-field">
+          <label class="field-label" for="book-folder">Folder</label>
+          <input class="field-input" id="book-folder" type="text" list="book-folder-list" placeholder="Books" autocomplete="off" />
+          <datalist id="book-folder-list"></datalist>
+        </div>
+        <div class="quick-note-field">
+          <label class="field-label" for="book-pages">Pages</label>
+          <input class="field-input" id="book-pages" type="number" min="1" inputmode="numeric" placeholder="e.g. 320" />
+        </div>
+        <div class="quick-note-field">
+          <label class="field-label" for="book-current-page">Current page</label>
+          <input class="field-input" id="book-current-page" type="number" min="0" inputmode="numeric" placeholder="e.g. 84" />
+        </div>
+        <div class="quick-note-field">
+          <label class="field-label" for="book-progress">Progress</label>
+          <input class="field-input" id="book-progress" type="text" placeholder="Auto from pages, or 35%" autocomplete="off" />
+        </div>
+      </div>
+      <p class="field-help" id="book-form-help">Cortex writes plain Markdown frontmatter: type, author, status, pages and progress. The note body stays yours.</p>
+      <div class="compose-actions">
+        <button class="btn" id="book-cancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="book-submit" type="submit">Create book</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="compose" id="confirm-modal" hidden>
+    <div class="compose-box confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+      <p class="compose-kicker">Please confirm</p>
+      <h2 id="confirm-title">Delete this note?</h2>
+      <p class="confirm-copy" id="confirm-copy"></p>
+      <div class="compose-actions">
+        <button class="btn" id="confirm-cancel" type="button">Cancel</button>
+        <button class="btn btn-danger" id="confirm-ok" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden role="status"></div>
 
   <script type="module" src="./js/main.js"></script>
   <div class="local-vault" id="local-vault" hidden role="dialog" aria-modal="true" aria-labelledby="local-vault-title">
     <div class="local-vault-card">
       <h2 id="local-vault-title">Open a folder or Markdown files</h2>
-      <p class="local-vault-copy">Choose a vault folder or Markdown (.md) files from your computer or phone — or drop them onto this card. Everything stays local in your browser; nothing is uploaded and your files on disk are never changed.</p>
+      <p class="local-vault-copy">Choose a vault folder or Markdown (.md) and PDF files from your computer or phone — or drop them onto this card. Everything stays local in your browser; nothing is uploaded and your files on disk are never changed.</p>
       <p class="local-vault-status" id="local-vault-status" role="status"></p>
       <div class="local-vault-actions">
         <button class="btn btn-primary" id="local-vault-folder-button" type="button">Choose a folder</button>
@@ -738,7 +849,7 @@
       </div>
       <input id="local-vault-folder" type="file" webkitdirectory directory multiple hidden />
       <input id="local-vault-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden />
-      <input id="local-vault-files" type="file" accept=".md,.markdown,.mdown,.txt,.zip,text/markdown,text/plain,application/zip" multiple hidden />
+      <input id="local-vault-files" type="file" accept=".md,.markdown,.mdown,.txt,.pdf,.zip,text/markdown,text/plain,application/pdf,application/zip" multiple hidden />
     </div>
   </div>
 </body>

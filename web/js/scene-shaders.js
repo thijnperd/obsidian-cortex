@@ -120,6 +120,9 @@ void main(){
 }`;
 
 // A small camera-facing disk keeps the expensive gas shading close to the core.
+// uQuasar adds the blue-white core, tilted disc and twin jets along the disc
+// normal. uRho draws a soft cyan orbital core instead of the black hole.
+// Quasar look inspired by 0slow0/black-hole-graph (MIT).
 export const DISK_VS = `#version 300 es
 layout(location=0) in vec2 corner;
 uniform mat4 uView,uProjection;
@@ -133,6 +136,8 @@ export const DISK_FS = `#version 300 es
 precision highp float;
 uniform mat4 uView;
 uniform float uTime;
+uniform float uQuasar;
+uniform float uRho;
 in vec2 uv;
 out vec4 fragColor;
 ${noise}
@@ -148,5 +153,95 @@ void main(){
   vec3 c=vec3(1.,.51,.19)*(disk+lens+exp(-abs(d-1.15)*2.1)*.52);
   c+=vec3(.74,.84,1.)*(lens*.6+.32*exp(-abs(u.y)*43.-abs(u.x)*.46));
   c+=vec3(.85,.42,.16)*exp(-abs(u.y)*8.-abs(u.x)*.53)*gas;
-  fragColor=vec4(c*smoothstep(.905,1.,d)*(1.-smoothstep(4.,6.8,d)),1.-smoothstep(.97,1.35,d));
+  float mask=smoothstep(.905,1.,d)*(1.-smoothstep(4.,6.8,d));
+  float alpha=1.-smoothstep(.97,1.35,d);
+  if(uQuasar>.5){
+    float hq=length(vec2(u.x,u.y/max(.16,abs(uView[1].z)*.5)));
+    float gasQ=.58+.42*vnoise(vec3(hq*13.+uTime*.7,atan(u.y,u.x)*4.,uTime*.3));
+    float discQ=exp(-abs(u.y)*2.6-abs(u.x)*.5)*.42
+      +exp(-abs(hq-1.5)*1.15)*gasQ*.9
+      +exp(-abs(hq-.72)*2.4)*gasQ*.55;
+    float ringQ=exp(-abs(d-1.02)*18.)*.9+exp(-abs(d-1.02)*4.2)*.35;
+    float coreQ=exp(-d*d*11.)*3.4+exp(-d*3.4)*.85;
+    float reach=1.-smoothstep(4.9,6.75,abs(u.y));
+    float wave=.25*sin(u.y*2.4+uTime*.5)*exp(-abs(u.y)*.35);
+    float beamWide=exp(-abs(u.x)*5.5)*exp(-abs(u.y)*.36)*reach;
+    float beam=exp(-abs(u.x)*18.)*exp(-abs(u.y)*.26)*reach;
+    float beamW=exp(-abs(u.x-wave)*26.)*exp(-abs(u.y)*.24)*reach;
+    vec3 cQ=vec3(.52,.72,1.)*(discQ+ringQ*.55)
+      +vec3(.82,.9,1.)*(lens*.85+coreQ*.42)
+      +vec3(.46,.58,1.)*beamWide*1.7
+      +vec3(.88,.94,1.)*beam*2.6
+      +vec3(.98,.99,1.)*(beamW*1.4+coreQ*1.05);
+    c=cQ;
+    mask=1.-smoothstep(5.6,6.8,d);
+    alpha=clamp((1.-smoothstep(4.,6.5,d))+beam*1.1+beamWide*.7,0.,.92);
+  } else if(uRho>.5){
+    float pulse=.88+.12*sin(uTime*.8);
+    float halo=exp(-d*.62)*.3+exp(-d*1.5)*.28;
+    float shells=exp(-abs(d-1.55)*10.)*.2+exp(-abs(d-3.05)*11.)*.13;
+    float coreR=exp(-d*d*2.4)*.9*pulse;
+    c=vec3(.24,.62,1.)*(halo+shells*.8)
+      +vec3(.56,.82,1.)*(shells*.5+exp(-d*4.4)*.5*pulse)
+      +vec3(.84,.94,1.)*coreR*.72;
+    mask=1.-smoothstep(5.2,6.8,d);
+    alpha=(1.-smoothstep(3.8,6.6,d))*.5;
+  }
+  fragColor=vec4(c*mask,alpha);
+}`;
+
+
+// Rho Network: a new monochrome digital core. A camera-facing billboard draws
+// a wireframe graticule sphere (latitude/longitude lines, scan sweep and rim)
+// inside a fine rotating reticle, so the middle reads like a tracking globe
+// over the silver orbital rings. Classic and Quasar never use this program.
+export const RHO_VS = `#version 300 es
+layout(location=0) in vec2 corner;
+uniform mat4 uView, uProjection;
+uniform float uTime;
+out vec2 uv;
+void main(){
+  uv=corner;
+  float breath=1.+.018*sin(uTime*.7);
+  vec4 eye=uView*vec4(0.,0.,0.,1.);
+  gl_Position=uProjection*(eye+vec4(corner*.27*breath,0.,1.));
+}`;
+
+export const RHO_FS = `#version 300 es
+precision highp float;
+in vec2 uv;
+out vec4 fragColor;
+uniform float uTime;
+void main(){
+  vec2 p=uv*2.35;
+  float r=length(p);
+  if(r>2.05) discard;
+  vec3 col=vec3(0.);
+  float alpha=0.;
+  if(r>1.015){
+    float a=atan(p.y,p.x)+uTime*.055;
+    float reticle=exp(-abs(r-1.58)*78.)*.30;
+    float ticks=step(.80,fract(a*24./6.2831853))*exp(-abs(r-1.62)*150.)*.46;
+    float fine=step(.90,fract(a*72./6.2831853))*exp(-abs(r-1.44)*170.)*.22;
+    float halo=exp(-r*2.6)*.07;
+    col=vec3(.88,.93,1.)*(reticle+ticks+fine+halo);
+    alpha=0.;
+  } else {
+    float disc=sqrt(max(0.,1.-r*r));
+    vec3 n=vec3(p,disc);
+    float a=uTime*.14;
+    vec3 q=vec3(n.x*cos(a)-n.z*sin(a),n.y,n.x*sin(a)+n.z*cos(a));
+    float latC=q.y*6.0;
+    float lat=1.-smoothstep(0.,fwidth(latC)*1.15+.028,abs(fract(latC+.5)-.5));
+    float lonC=atan(q.x,q.z)/6.2831853*12.0;
+    float lon=1.-smoothstep(0.,fwidth(lonC)*1.15+.028,abs(fract(lonC+.5)-.5));
+    float rim=pow(1.-n.z,2.1);
+    float grid=clamp(lat+lon,0.,1.)*(.34+.66*rim);
+    float shade=.5+.5*n.z;
+    vec3 base=mix(vec3(.012,.015,.02),vec3(.052,.066,.082),shade);
+    float scan=smoothstep(.085,0.,abs(q.y-(fract(uTime*.17)*2.-1.)))*.16;
+    col=base*.84+vec3(.92,.96,1.)*(grid*.96+rim*.58+scan);
+    alpha=.84;
+  }
+  fragColor=vec4(col,alpha);
 }`;

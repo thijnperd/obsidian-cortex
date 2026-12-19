@@ -29,13 +29,21 @@ export function spatialLayout(nodes, mode) {
     const offset = TAU * hash(folder);
     const radius = orbitRadius(j, groups.size);
     // Keep siblings separated on crowded tracks, with a stable angular origin.
-    if (mode === 'orbits') ids.sort((a, b) => nodes[a].id < nodes[b].id ? -1 : 1);
+    if (mode === 'orbits' || mode === 'rho') ids.sort((a, b) => nodes[a].id < nodes[b].id ? -1 : 1);
+    const rhoRadius = groups.size <= 1 ? .66 : .34 + .64 * j / (groups.size - 1);
     ids.forEach((i, k) => {
       const key = nodes[i].id;
       if (mode === 'orbits') {
         const a = offset + TAU * k / ids.length;
         const y = ids.length > 40 ? (hash(key) - .5) * .075 : 0;
         out.set([radius * Math.cos(a), y, radius * Math.sin(a)], 3 * i);
+      } else if (mode === 'rho') {
+        // Rho Network: one orbital ring per folder, evenly spaced notes,
+        // a small deterministic jitter so the rings read as a system, not a rail.
+        const a = offset + TAU * k / ids.length;
+        const r = Math.min(.995, rhoRadius + (hash(key + '~') - .5) * .06);
+        const y = (hash(key + '?') - .5) * .06;
+        out.set([r * Math.cos(a), y, r * Math.sin(a)], 3 * i);
       } else {
         const r = .29 + .79 * hash(key);
         const phase = j % 4 * Math.PI / 2 - .45 + .43 * (hash(key + '#') - .5);
@@ -48,12 +56,16 @@ export function spatialLayout(nodes, mode) {
 
 // Fixed seed, fixed budgets. Built once per view, never per frame or note.
 export function buildParticles(mode, vertices, faces, folders, palette) {
+  const look = String(mode).startsWith('universe:') ? String(mode).slice('universe:'.length) : mode;
   let seed = 12133;
   function sample() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
-  const budget = mode === 'brain' ? 76000 : mode === 'orbits' ? 65000 : 116000;
+  const budget = look === 'brain' ? 76000
+    : look === 'orbits' ? 65000
+      : look === 'rho' ? 52000
+        : look === 'quasar' ? 122000 : 116000;
   const data = new Float32Array(budget * 8);
   let cursor = 0;
   function put(x, y, z, color, size, light) {
@@ -66,7 +78,7 @@ export function buildParticles(mode, vertices, faces, folders, palette) {
     data[cursor++] = size;
     data[cursor++] = size > 5 ? 1 : 0;
   }
-  if (mode === 'brain') {
+  if (look === 'brain') {
     // Uniform barycentric samples over the actual folds of the cortical mesh.
     const blue = [.41, .85, 1], violet = [.61, .64, 1];
     for (let i = 0; i < 74500; i++) {
@@ -85,7 +97,7 @@ export function buildParticles(mode, vertices, faces, folders, palette) {
         put(x,y,z,tint,24,.2);
       }
     }
-  } else if (mode === 'orbits') {
+  } else if (look === 'orbits') {
     // Limit track decoration even when the vault has thousands of folders.
     const tracks = Math.min(folders.length, 32);
     for (let j = 0; j < tracks; j++) {
@@ -106,6 +118,91 @@ export function buildParticles(mode, vertices, faces, folders, palette) {
       const b = .33 + .24*Math.sin(r*510) + .15*Math.sin(r*1311);
       put(r*Math.cos(a), (sample()-.5)*(ring?.005:.043), r*Math.sin(a), ring ? gold : dust,
         ring ? 1.37 : .6 + sample()**5 * 1.85, ring ? b*(r>.33?.34:1) : .24+sample()*.42);
+    }
+  } else if (look === 'rho') {
+    // Rho Network: monochrome digital ring system. Each folder is a thin
+    // silver orbit built from a crisp core strand and a wider dust strand,
+    // with regular tick beads and a central wireframe globe drawn by RHO_FS.
+    const white = [1, 1, 1], silver = [.88, .92, .98], steel = [.60, .66, .76], ash = [.4, .45, .54];
+    const tracks = Math.min(folders.length, 32);
+    // Outer halo: sparse digital dust filling the space between the rings.
+    for (let i = 0; i < 9000; i++) {
+      const r = .12 + sample() ** .8 * .99;
+      const a = sample() * TAU;
+      const y = (sample() + sample() + sample() - 1.5) * (.012 + .035 * r);
+      const bright = sample() ** 5;
+      put(r * Math.cos(a), y, r * Math.sin(a), i % 3 ? steel : silver,
+        .5 + bright * 1.05, (.05 + bright * .44) * (1 - r / 1.28));
+    }
+    for (let j = 0; j < tracks; j++) {
+      const radius = folders.length <= 1 ? .66 : .34 + .64 * j / (folders.length - 1);
+      const tone = j % 3 === 0 ? white : j % 3 === 1 ? silver : steel;
+      const steps = Math.floor(32000 / tracks);
+      const phase = sample() * TAU;
+      const tickEvery = Math.max(5, Math.round(steps / 36));
+      for (let i = 0; i < steps; i++) {
+        const a = phase + TAU * i / steps;
+        const core = i % 3 !== 0;
+        const r = radius + (core ? (sample() - .5) * .011 : (sample() - .5) * .05);
+        const y = (sample() - .5) * (core ? .008 : .02);
+        const bead = i % tickEvery === 0;
+        const tick = i % tickEvery === 1 && j % 2 === 0;
+        put(r * Math.cos(a), y, r * Math.sin(a),
+          bead ? white : tick ? ash : tone,
+          bead ? 1.85 + sample() * 1.0 : tick ? 3.2 : .5 + sample() * .55,
+          bead ? .95 : tick ? .34 : (core ? .38 + sample() * .28 : .15 + sample() * .18));
+      }
+    }
+    // Inner data dust: tight beaded bands just outside the wireframe globe.
+    for (let i = 0; i < 8000; i++) {
+      const band = i % 3;
+      const baseR = band === 0 ? .118 : band === 1 ? .168 : .232;
+      const r = baseR + (sample() - .5) * (band === 2 ? .026 : .012);
+      const a = sample() * TAU;
+      const y = (sample() - .5) * .007;
+      const bright = sample() ** 3;
+      put(r * Math.cos(a), y, r * Math.sin(a), band === 2 ? steel : silver,
+        .5 + bright * .85, (band === 2 ? .13 : .22) + bright * .42);
+    }
+  } else if (look === 'quasar') {
+    // Quasar: a cool blue-white accretion disc, a hot white core and twin
+    // particle jets along the disc normal. The hard core and jets themselves
+    // are drawn by DISK_FS; these particles add the surrounding atmosphere.
+    const white = [.88, .94, 1], cyan = [.4, .68, 1], blue = [.25, .48, 1];
+    for (let i = 0; i < 100000; i++) {
+      const r = .075 + sample() ** 1.2 * 1.12;
+      const spread = (sample() + sample() + sample() - 1.5) * (.22 + .25 * r);
+      const angle = (i % 4) * Math.PI / 2 - .45 + spread + .074 * Math.sin(r * 24 + i % 4)
+        + (i % 6 === 0 ? sample() * 2.1 : 0);
+      const [x, y, z] = galaxyPoint(r, angle, (sample() + sample() - 1) * (.027 + .072 * r));
+      const fall = (1 - r / 1.26) ** .7;
+      const tint = r < .3 && sample() > r * 3 ? white : i % 2 ? cyan : blue;
+      const bright = sample() ** 6;
+      put(x, y, z, tint, .58 + bright * 1.45, (.12 + .8 * bright) * fall);
+      if (i % 11 === 0) put(x, y, z, tint, 9 + sample() * 38, .032 * fall);
+      if (i % 263 === 0) put(x, y, z, white, 3.9, .92);
+    }
+    for (let i = 0; i < 2400; i++) {
+      const r = .012 + .115 * sample() ** 2.1;
+      const a = sample() * TAU;
+      const y = (sample() - .5) * .028;
+      const bright = sample() ** 3;
+      put(r * Math.cos(a), y, r * Math.sin(a), i % 3 ? white : cyan,
+        .72 + bright * 2.1, .34 + bright * .8);
+      if (i % 19 === 0) put(r * Math.cos(a), y, r * Math.sin(a), cyan, 10 + sample() * 26, .08);
+    }
+    for (let i = 0; i < 9000; i++) {
+      const dir = i % 2 ? 1 : -1;
+      const u = sample();
+      const y = dir * (0.035 + u ** 1.35 * 1.06);
+      const reach = (1 - u) ** 1.3;
+      const radius = (0.004 + reach * 0.038) * Math.sqrt(sample());
+      const a = sample() * TAU;
+      const bright = .3 + sample() * .6;
+      const tint = i % 4 === 0 ? cyan : white;
+      put(Math.cos(a) * radius, y, Math.sin(a) * radius, tint,
+        .58 + sample() * 1.05, bright * (.9 - u * .35));
+      if (i % 61 === 0) put(Math.cos(a) * radius, y, Math.sin(a) * radius, cyan, 5 + sample() * 11, .06);
     }
   } else {
     const lilac = [.71,.48,1], cyan = [.27,.68,1], amber = [1,.52,.21];

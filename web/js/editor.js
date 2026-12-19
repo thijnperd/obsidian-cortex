@@ -1088,6 +1088,7 @@ export function initRovingToolbar(toolbarEl) {
 }
 
 // All callers, including navigation, wait for the newest edit in this batch.
+// Resolves to the exact draft content that was last written successfully.
 export function createDraftWriter(read, write) {
   let pending;
   async function flush() {
@@ -1096,6 +1097,7 @@ export function createDraftWriter(read, write) {
       content = read();
       await write(content);
     } while (read() !== content);
+    return content;
   }
   return () => {
     pending ??= flush().finally(() => { pending = null; });

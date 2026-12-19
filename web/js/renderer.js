@@ -5,7 +5,7 @@
 
 import { BRAIN_MESH } from './brain-mesh.js';
 import { spatialLayout, buildParticles } from './spatial.js';
-import { PARTICLE_VS, PARTICLE_FS, PLANET_VS, PLANET_FS, DISK_VS, DISK_FS } from './scene-shaders.js';
+import { PARTICLE_VS, PARTICLE_FS, PLANET_VS, PLANET_FS, DISK_VS, DISK_FS, RHO_VS, RHO_FS } from './scene-shaders.js';
 import { createProgram, createTarget, destroyTarget, initGL } from './gl.js';
 import { buildAppearValues, buildBrainPositions } from './morph.js';
 import { diaryFolders, isOverview } from './scale.js';
@@ -73,6 +73,7 @@ export class Renderer {
       dust: createProgram(gl, PARTICLE_VS, PARTICLE_FS, 'stardust'),
       planets: createProgram(gl, PLANET_VS, PLANET_FS, 'planets'),
       disk: createProgram(gl, DISK_VS, DISK_FS, 'accretion disk'),
+      rho: createProgram(gl, RHO_VS, RHO_FS, 'rho wireframe core'),
       edges: createProgram(gl, EDGE_VS, EDGE_FS, 'arcs'),
       halo: createProgram(gl, HALO_VS, HALO_FS, 'galaxy haze'),
       shell: createProgram(gl, SHELL_VS, SHELL_FS, 'brain shell'),
@@ -103,6 +104,7 @@ export class Renderer {
     this.reveal = 1;
     this.starMode = 'glow';
     this.brainMode = 'shell';
+    this.galaxyLook = 'classic';
     this.hiddenFolders = new Set();
     this.selection = new Set();
     this.focusIndex = null;
@@ -227,7 +229,7 @@ export class Renderer {
     this.nodes = graph.nodes || [];
     this.layouts = {};
     this.folders = [...graph.meta.folders].sort((a,b) => a.name < b.name ? -1 : a.name === b.name ? 0 : 1);
-    this.releaseParticles('orbits');
+    for (const mode of [...this.particles.keys()]) this.releaseParticles(mode);
     this.edges = graph.edges || [];
     const count = this.nodes.length;
     this.count = count;
@@ -500,9 +502,26 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 
+  /// Galaxy look: classic (unchanged), rho (orbital folder systems), quasar
+  /// (blue-white core and twin jets, inspired by 0slow0/black-hole-graph).
+  setGalaxyLook(look) {
+    const next = look === 'rho' || look === 'quasar' ? look : 'classic';
+    if (next === this.galaxyLook) return;
+    this.galaxyLook = next;
+    const keep = `universe:${this.galaxyLook}`;
+    for (const key of [...this.particles.keys()]) {
+      if (key.startsWith('universe:') && key !== keep) this.releaseParticles(key);
+    }
+    if (this.graph && this.nodes.length && this.scene === 'universe') {
+      this.setScene('universe');
+    }
+  }
+
   setScene(mode) {
     this.scene = mode;
-    const layout = mode === 'brain' ? 'universe' : mode;
+    // Brain always uses the classic universe cloud so its morph is unchanged.
+    // Rho swaps only the Galaxy positions; Quasar shares the Galaxy layout.
+    const layout = mode === 'brain' ? 'universe' : mode === 'universe' && this.galaxyLook === 'rho' ? 'rho' : mode;
     this.universe = this.layouts[layout] ??= spatialLayout(this.nodes, layout);
     this.setMorph(mode === 'brain' ? 1 : 0, true);
   }
@@ -696,16 +715,17 @@ export class Renderer {
     const gl = this.gl;
     const mode = this.scene;
     if (mode === 'replay' || !this.count || (mode === 'brain' && this.brainMode === 'notes')) return;
-    let batch = this.particles.get(mode);
+    const cacheKey = mode === 'universe' ? `universe:${this.galaxyLook}` : mode;
+    let batch = this.particles.get(cacheKey);
     if (!batch) {
-      const data = buildParticles(mode, this.shellPositionsArray, this.shellFaces, this.folders, PALETTE);
+      const data = buildParticles(cacheKey, this.shellPositionsArray, this.shellFaces, this.folders, PALETTE);
       batch = { buffer: this.createBuffer(data), vao: gl.createVertexArray(), count: data.length / 8 };
       gl.bindVertexArray(batch.vao);
       for (let i = 0; i < 3; i++) {
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i, i === 2 ? 2 : 3, gl.FLOAT, false, 32, i * 12);
       }
-      this.particles.set(mode, batch);
+      this.particles.set(cacheKey, batch);
     }
     const p = this.programs.dust;
     gl.useProgram(p);
@@ -722,11 +742,29 @@ export class Renderer {
   drawBodies(camera, hub) {
     const gl = this.gl;
     const planets = this.scene === 'orbits';
+    if (!planets && this.scene === 'universe' && this.galaxyLook === 'rho') {
+      const rp = this.programs.rho;
+      gl.useProgram(rp);
+      gl.uniformMatrix4fv(loc(gl, rp, 'uView'), false, camera.view);
+      gl.uniformMatrix4fv(loc(gl, rp, 'uProjection'), false, camera.projection);
+      gl.uniform1f(loc(gl, rp, 'uTime'), this.time);
+      gl.bindVertexArray(this.nodeVao);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
+      return;
+    }
     const p = planets ? this.programs.planets : this.programs.disk;
     gl.useProgram(p);
     gl.uniformMatrix4fv(loc(gl,p,'uView'), false, camera.view);
     gl.uniformMatrix4fv(loc(gl,p,'uProjection'), false, camera.projection);
     gl.uniform1f(loc(gl,p,'uTime'), this.time);
+    if (!planets) {
+      const quasar = this.scene === 'universe' && this.galaxyLook === 'quasar' ? 1 : 0;
+      const rho = this.scene === 'universe' && this.galaxyLook === 'rho' ? 1 : 0;
+      gl.uniform1f(loc(gl,p,'uQuasar'), quasar);
+      gl.uniform1f(loc(gl,p,'uRho'), rho);
+    }
     gl.bindVertexArray(this.nodeVao);
     if (planets) {
       gl.activeTexture(gl.TEXTURE0);
@@ -804,6 +842,8 @@ export class Renderer {
         loc(gl, program, 'uCrowdEdge'),
         this.brainMode === 'notes' ? this.crowdEdge * 0.55 : this.crowdEdge,
       );
+      const mono = this.scene === 'universe' && this.galaxyLook === 'rho' ? 1 : 0;
+      gl.uniform1f(loc(gl, program, 'uMono'), mono);
       gl.bindVertexArray(this.edgeVao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.edgeInstances);
     }
@@ -836,6 +876,7 @@ export class Renderer {
       );
       gl.uniform1f(loc(gl, program, 'uMorph'), this.morph);
       gl.uniform1i(loc(gl, program, 'uStarMode'), starModeInt);
+      gl.uniform1f(loc(gl, program, 'uMono'), this.scene === 'universe' && this.galaxyLook === 'rho' ? 1 : 0);
       gl.bindVertexArray(this.nodeVao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
     }
@@ -908,6 +949,7 @@ export class Renderer {
     gl.uniform2f(loc(gl, composite, 'uResolution'), this.cssWidth, this.cssHeight);
     gl.uniform1f(loc(gl, composite, 'uTime'), time);
     gl.uniform1f(loc(gl, composite, 'uBrain'), Math.max(0, this.morph));
+    gl.uniform1f(loc(gl, composite, 'uMono'), this.scene === 'universe' && this.galaxyLook === 'rho' ? 1 : 0);
     this.drawFullscreen();
     gl.bindVertexArray(null);
 

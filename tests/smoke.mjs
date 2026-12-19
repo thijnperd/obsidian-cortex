@@ -734,22 +734,13 @@ async function main() {
     await page.locator('[data-editor-mode="live"]').click();
     const liveHost = page.locator('#studio-live-host');
     await liveHost.waitFor({ state: 'visible' });
-    await page.waitForFunction(
-      () => document.querySelectorAll('#studio-live-host .live-block').length > 0,
-    );
-    // A paragraph with a wikilink in it opens that note instead of editing, so
-    // pick one that only holds plain text.
-    const liveParagraph = liveHost
-      .locator('.live-block.is-paragraph')
-      .filter({ hasNot: page.locator('.wikilink') })
-      .last();
-    await liveParagraph.click();
-    const liveInput = liveHost.locator('.live-block-input');
-    await liveInput.waitFor({ state: 'visible' });
+    const richEditor = liveHost.locator('.rich-editor-content');
+    await richEditor.waitFor({ state: 'visible' });
+    await richEditor.click();
     const liveSentinel = `LIVE_EDIT_${Date.now()}`;
-    const existingBlockText = await liveInput.inputValue();
-    await liveInput.fill(`${existingBlockText} ${liveSentinel}`);
-    await liveInput.focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(` ${liveSentinel}`);
+    await richEditor.focus();
 
     const liveSaveRespPromise = page.waitForResponse(
       (res) => res.url().includes('/api/note') && res.request().method() === 'POST',
@@ -890,19 +881,11 @@ async function main() {
       );
       await mobilePage.locator('#notes-canvas').waitFor({ state: 'visible' });
 
-      // Live Preview tap-to-edit on mobile
+      // Live Preview (Tiptap rich text) on mobile
       await mobilePage.locator('[data-editor-mode="live"]').tap();
-      await mobilePage.waitForFunction(
-        () => document.querySelectorAll('#studio-live-host .live-block').length > 0,
-      );
-      // Same as desktop: tap a plain-text paragraph, never one that would
-      // navigate through a wikilink.
-      await mobilePage
-        .locator('#studio-live-host .live-block.is-paragraph')
-        .filter({ hasNot: mobilePage.locator('.wikilink') })
-        .last()
-        .tap();
-      await mobilePage.locator('#studio-live-host .live-block-input').waitFor({ state: 'visible' });
+      const mobileRich = mobilePage.locator('#studio-live-host .rich-editor-content');
+      await mobileRich.waitFor({ state: 'visible' });
+      await mobileRich.tap();
 
       // Mobile inspector drawer open/close
       await mobilePage.locator('#notes-toggle-inspector').tap();

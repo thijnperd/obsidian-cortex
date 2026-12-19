@@ -16,11 +16,160 @@ import {
   toggleNthBallotBox,
   toggleNthTaskBox,
 } from '../web/js/markdown.js';
-import { clamp, easeInOut, lookAt, multiply, perspective, project, smoothstep } from '../web/js/math.js';
+import { createDraftWriter } from '../web/js/editor.js';
+import { advanceShaderTime, clamp, easeInOut, lookAt, multiply, perspective, project, smoothstep } from '../web/js/math.js';
 import { buildAppearValues, buildBrainPositions } from '../web/js/morph.js';
 import { diaryFolders, isOverview, OVERVIEW_NOTES } from '../web/js/scale.js';
 import { isIOSDevice } from '../web/js/platform.js';
-import { cleanDisplayPath } from '../web/js/ui.js';
+import {
+  bookInfo,
+  bookShelfItems,
+  cleanDisplayPath,
+  filterBooks,
+  parseNoteRefs,
+  typedNavigation,
+} from '../web/js/ui.js';
+import {
+  documentToRichInput,
+  encodeWikiLinks,
+  decodeWikiLinks,
+  protectMathBlocks,
+  restoreMathBlocks,
+  richOutputToDocument,
+  wikilinkTargetFromHref,
+  encodeWikilinkHref,
+} from '../web/js/rich-markdown.js';
+import {
+  buildBookMarkdown,
+  updateBookMarkdown,
+  bookFormValues,
+  cleanPdfTitle,
+  slugifyBookTitle,
+} from '../web/js/books.js';
+import {
+  appendCitation,
+  citationFor,
+  markLabel,
+  normalizeMarks,
+  pageFromTarget,
+  rectsFromClientRects,
+  textMark,
+  wholePageMark,
+} from '../web/js/pdf-marks.js';
+import { spatialLayout } from '../web/js/spatial.js';
+
+test('typed navigation resolves, dedupes and skips self or missing targets', () => {
+  const nodes = new Map([
+    ['Books/Book', { id: 'Books/Book', title: 'Book', folder: 'Books', excerpt: 'A book.' }],
+    ['Shelf', { id: 'Shelf', title: 'Shelf', folder: 'Lists' }],
+    ['Attention', { id: 'Attention', title: 'Attention', folder: 'Ideas' }],
+    ['Study ritual', { id: 'Study ritual', title: 'Study ritual', folder: 'Ideas' }],
+  ]);
+  const resolve = (ref) => ({
+    Shelf: 'Shelf',
+    Attention: 'Attention',
+    'Study ritual': 'Study ritual',
+    Book: 'Books/Book',
+  }[ref] || null);
+  const items = typedNavigation({
+    up: '[[Shelf]]',
+    parent: '[[Shelf|Reading]]',
+    prev: '[[Attention]]',
+    next: '[[Study ritual]]',
+    down: '[[Attention]]',
+  }, {
+    currentId: 'Books/Book',
+    resolve,
+    getNode: (id) => nodes.get(id),
+  });
+  assert.deepEqual(items.map((item) => item.id), ['Shelf', 'Attention', 'Study ritual']);
+  assert.deepEqual(items.map((item) => item.relation), ['Up', 'Previous', 'Next']);
+  const cyclic = typedNavigation(
+    { up: '[[Book]]', next: '[[Book]]', previous: '[[Missing]]' },
+    { currentId: 'Books/Book', resolve, getNode: (id) => nodes.get(id) },
+  );
+  assert.deepEqual(cyclic, []);
+  assert.deepEqual(parseNoteRefs('[[A|Alias]], [[B#Heading]]'), ['A', 'B']);
+});
+
+test('book metadata handles progress, pages, tags and missing fields', () => {
+  const byTitle = (nodes) => Object.fromEntries(nodes.map((node) => [node.title, bookInfo(node)]));
+  const info = byTitle([
+    { title: 'Fraction', tags: ['book'], properties: { type: 'book', progress: '0.72', author: 'A' } },
+    { title: 'Pages', properties: { type: 'book', pages: '300', current_page: '150', status: 'reading' } },
+    { title: 'Done', tags: ['book'], properties: { progress: '38%', status: 'finished' } },
+    { title: 'Sparse', properties: { type: 'book' } },
+    { title: 'Note', properties: { up: '[[Shelf]]' } },
+  ]);
+  assert.equal(info.Fraction.progress, 72);
+  assert.equal(info.Fraction.status, 'reading');
+  assert.equal(info.Pages.progress, 50);
+  assert.equal(info.Done.status, 'finished');
+  assert.equal(info.Done.progress, 38);
+  assert.equal(info.Sparse.progress, null);
+  assert.equal(info.Sparse.statusLabel, 'To read');
+  assert.equal(info.Note.isBook, false);
+
+  const shelf = bookShelfItems([
+    { id: 'a', title: 'Done', tags: ['book'], properties: { status: 'finished' } },
+    { id: 'b', title: 'Sparse', properties: { type: 'book', author: 'B' } },
+    { id: 'c', title: 'Reading', properties: { type: 'book', progress: '0.4' } },
+    { id: 'd', title: 'Other', properties: {} },
+  ]);
+  assert.deepEqual(shelf.map((book) => book.id), ['c', 'b', 'a']);
+  assert.deepEqual(filterBooks(shelf, 'reading').map((book) => book.id), ['c']);
+  assert.deepEqual(filterBooks(shelf, 'finished').map((book) => book.id), ['a']);
+  assert.equal(filterBooks(shelf, 'all').length, 3);
+});
+
+test('draft writer keeps failed content, retries, and writes edits made during a write', async () => {
+  let draft = 'first';
+  const writes = [];
+  let fail = true;
+  const flush = createDraftWriter(
+    () => draft,
+    async (content) => {
+      writes.push(content);
+      if (fail) {
+        fail = false;
+        throw new Error('offline');
+      }
+    },
+  );
+  await assert.rejects(flush(), /offline/);
+  assert.equal(draft, 'first', 'failed write must not clear the draft');
+  assert.equal(await flush(), 'first', 'flush resolves to the written content');
+  assert.deepEqual(writes, ['first', 'first']);
+
+  draft = 'one';
+  const seen = [];
+  let release;
+  let started;
+  const startedPromise = new Promise((resolve) => { started = resolve; });
+  const flushEdits = createDraftWriter(
+    () => draft,
+    async (content) => {
+      seen.push(content);
+      if (seen.length === 1) {
+        started();
+        await new Promise((resolve) => { release = resolve; });
+      }
+    },
+  );
+  const pending = flushEdits();
+  const overlap = flushEdits();
+  assert.equal(pending, overlap, 'overlapping saves share one write');
+  await startedPromise;
+  draft = 'two';
+  release();
+  assert.equal(await pending, 'two');
+  assert.deepEqual(seen, ['one', 'two']);
+});
+
+test('shader time freezes when motion is off', () => {
+  assert.equal(advanceShaderTime(5, 0.25, false), 5);
+  assert.equal(advanceShaderTime(5, 0.25, true), 5.25);
+});
 
 test('math helpers clamp, interpolate, and project deterministically', () => {
   assert.equal(clamp(-5, 0, 10), 0);
@@ -378,4 +527,115 @@ test('isIOSDevice identifies iPhone, iPad, and iPadOS desktop-mode Safari while 
     isIOSDevice({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 0 }),
     false,
   );
+});
+
+
+test('rich Markdown helpers round-trip wikilinks, embeds, code and math blocks', () => {
+  const raw = '---\ntype: note\ntags: [a]\n---\n# Test\n\nLink [[Other Note|other]] and embed ![[diagram.png]] and `[[code]]`.\n\n$$\na^2 + b^2 = c^2\n$$\n';
+  const { parts, editorMarkdown } = documentToRichInput(raw);
+  assert.equal(parts.titleText, 'Test');
+  assert.match(editorMarkdown, /\[other\]\(wikilink:/);
+  assert.match(editorMarkdown, /\[diagram\.png\]\(wikilink-embed:/);
+  assert.match(editorMarkdown, /`\[\[code\]\]`/);
+  assert.match(editorMarkdown, /```cortex-math/);
+  assert.equal(restoreMathBlocks(protectMathBlocks(parts.body)), parts.body);
+  assert.equal(richOutputToDocument(raw, editorMarkdown), raw);
+  const href = editorMarkdown.match(/\((wikilink:[A-Za-z0-9_-]+)\)/)[1];
+  assert.deepEqual(wikilinkTargetFromHref(href), { target: 'Other Note', embed: false });
+  assert.equal(decodeWikiLinks('See [A](wikilink:' + encodeWikilinkHref('A', false).split(':')[1] + ').'), 'See [[A]].');
+  assert.equal(decodeWikiLinks(encodeWikiLinks('x [[B]] y')), 'x [[B]] y');
+  // Editing the body keeps the original frontmatter and H1.
+  const edited = richOutputToDocument(raw, editorMarkdown.replace('c^2', 'c^3'));
+  assert.ok(edited.startsWith('---\ntype: note\ntags: [a]\n---\n# Test\n'));
+  assert.match(edited, /c\^3/);
+});
+
+test('book helpers build and update Markdown frontmatter without touching the body', () => {
+  const created = buildBookMarkdown({ title: 'The Book: A Test', author: 'Ada', status: 'reading', pages: '300', currentPage: '75' }, { created: '2026-12-19' });
+  assert.match(created, /^---\ntype: book\n/);
+  assert.match(created, /title: "The Book: A Test"/);
+  assert.match(created, /author: Ada/);
+  assert.match(created, /status: reading/);
+  assert.match(created, /pages: 300/);
+  assert.match(created, /current_page: 75/);
+  assert.match(created, /progress: 25%/);
+  assert.match(created, /\n# The Book: A Test\n\n## Reading notes\n$/);
+  assert.equal(slugifyBookTitle('Über Notes & More!'), 'uber-notes-more');
+
+  const existing = '---\ntype: book\ntitle: Old\nauthor: Ada\nstatus: reading\npages: 300\ncreated: 2025-01-01\nprivate: keep\n---\n# Old\n\nBody with [[Link]] stays.\n';
+  const updated = updateBookMarkdown(existing, { title: 'New', author: 'Grace', status: 'finished', pages: '400', currentPage: '400', progress: '100%' });
+  assert.match(updated, /title: New/);
+  assert.match(updated, /author: Grace/);
+  assert.match(updated, /status: finished/);
+  assert.match(updated, /pages: 400/);
+  assert.match(updated, /current_page: 400/);
+  assert.match(updated, /progress: 100%/);
+  assert.match(updated, /created: 2025-01-01/);
+  assert.match(updated, /private: keep/);
+  assert.ok(updated.endsWith('# Old\n\nBody with [[Link]] stays.\n'));
+
+  const imported = updateBookMarkdown('# Imported\n\nSome text.\n', { title: 'Imported', status: 'to-read' });
+  assert.match(imported, /^---\ntype: book\n/);
+  assert.match(imported, /\n# Imported\n\nSome text\.\n$/);
+  assert.equal((imported.match(/^# Imported$/gm) || []).length, 1);
+  assert.deepEqual(bookFormValues({ title: 'T', properties: { author: 'A', status: 'finished', pages: '10', current_page: '5', progress: '50%' } }), {
+    title: 'T', author: 'A', status: 'finished', pages: '10', currentPage: '5', progress: '50%',
+  });
+  assert.equal(cleanPdfTitle('../Books/My: Paper?.pdf'), 'My Paper');
+});
+
+test('PDF sources appear on the book shelf and stay out of reading filters', () => {
+  const nodes = [
+    { id: 'Books/Paper.pdf', title: 'Paper', folder: 'Books', kind: 'pdf', properties: { type: 'pdf' } },
+    { id: 'Books/Dune', title: 'Dune', folder: 'Books', tags: ['book'], properties: { type: 'book', status: 'reading', progress: '40%' } },
+  ];
+  const books = bookShelfItems(nodes);
+  assert.equal(books.length, 2);
+  const pdf = books.find((book) => book.id === 'Books/Paper.pdf');
+  assert.equal(pdf.isPdf, true);
+  assert.equal(pdf.status, 'pdf');
+  assert.equal(filterBooks(books, 'all').length, 2);
+  assert.deepEqual(filterBooks(books, 'reading').map((book) => book.title), ['Dune']);
+  assert.deepEqual(filterBooks(books, 'pdf').map((book) => book.title), ['Paper']);
+});
+
+test('PDF mark helpers normalise, cite and append idempotently', () => {
+  const pageRect = { left: 100, top: 50, width: 200, height: 400 };
+  const rects = rectsFromClientRects([{ left: 120, top: 90, width: 80, height: 12 }, { left: 90, top: 40, width: 300, height: 500 }], pageRect);
+  assert.deepEqual(rects[0], { x: 0.1, y: 0.1, w: 0.4, h: 0.03 });
+  assert.deepEqual(rects[1], { x: 0, y: 0, w: 1, h: 1 });
+  const passage = textMark(2, '  A useful quote.  ', rects, []);
+  const whole = wholePageMark(2, [passage]);
+  assert.notEqual(passage.id, whole.id);
+  const marks = normalizeMarks([passage, whole, { id: 'bad', page: 0 }, { id: 'empty', page: 1, rects: [] }, { ...passage, quote: 'duplicate id' }]);
+  assert.equal(marks.length, 2);
+  assert.equal(markLabel(whole), 'Page 2');
+  assert.equal(citationFor('Books/Some Paper.pdf', 4), '[[Books/Some Paper.pdf#page=4|Some Paper, p. 4]]');
+  assert.equal(pageFromTarget('Some Paper.pdf#page=4'), 4);
+  assert.equal(pageFromTarget('No anchor'), null);
+  const empty = appendCitation('# Note\n', citationFor('Books/Some Paper.pdf', 4));
+  assert.equal(empty.added, true);
+  assert.match(empty.markdown, /# Note\n\n\[\[Books\/Some Paper\.pdf#page=4\|Some Paper, p\. 4\]\]\n$/);
+  const again = appendCitation(empty.markdown, citationFor('Books/Some Paper.pdf', 4));
+  assert.equal(again.added, false);
+  assert.equal(again.markdown, empty.markdown);
+});
+
+test('Rho Galaxy layout is deterministic, bounded and gives each folder its own ring', () => {
+  const nodes = [
+    { id: 'A/one', folder: 'A' }, { id: 'A/two', folder: 'A' },
+    { id: 'B/three', folder: 'B' }, { id: 'B/four', folder: 'B' },
+    { id: 'C/five', folder: 'C' },
+  ];
+  const first = spatialLayout(nodes, 'rho');
+  const second = spatialLayout(nodes, 'rho');
+  assert.deepEqual([...first], [...second]);
+  const radii = (indices) => indices.map((i) => Math.hypot(first[i * 3], first[i * 3 + 1], first[i * 3 + 2]));
+  for (const value of first) assert.ok(Number.isFinite(value));
+  for (let i = 0; i < first.length; i += 3) assert.ok(Math.hypot(first[i], first[i + 1], first[i + 2]) <= 1.001);
+  const ringA = radii([0, 1]);
+  const ringB = radii([2, 3]);
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  assert.ok(mean(ringA) < mean(ringB), 'sorted folders get progressively larger rings');
+  assert.ok(Math.abs(mean(radii([4])) - mean(ringA)) > 0.1);
 });

@@ -13,6 +13,7 @@ use std::time::UNIX_EPOCH;
 use crate::dates;
 use crate::error::{Error, Result};
 use crate::markdown::{self, Heading, Link};
+use crate::store::MAX_PDF_BYTES;
 
 pub const INBOX_FOLDER: &str = "Inbox";
 const MAX_UNRESOLVED: usize = 300;
@@ -93,6 +94,7 @@ struct FileRef {
     path: PathBuf,
     modified_ms: u64,
     size: u64,
+    pdf: bool,
 }
 
 impl Vault {
@@ -133,6 +135,52 @@ impl Vault {
                     notes.push((*old).clone());
                     continue;
                 }
+            }
+            if file.pdf {
+                let stem = file.id.rsplit('/').next().unwrap_or(&file.id);
+                let title = if stem.len() > 4 && stem[stem.len() - 4..].eq_ignore_ascii_case(".pdf")
+                {
+                    &stem[..stem.len() - 4]
+                } else {
+                    stem
+                };
+                let title = if title.trim().is_empty() {
+                    "PDF".to_string()
+                } else {
+                    title.to_string()
+                };
+                let created_days = dates::from_unix_millis(file.modified_ms);
+                let mut properties = BTreeMap::new();
+                properties.insert("type".into(), "pdf".into());
+                notes.push(Note {
+                    id: file.id.clone(),
+                    file_name: file
+                        .path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("document.pdf")
+                        .to_string(),
+                    title,
+                    folder: top_folder(&file.id),
+                    body: String::new(),
+                    excerpt: "PDF source".into(),
+                    tags: Vec::new(),
+                    kind: Some("pdf".into()),
+                    properties,
+                    status: None,
+                    confidence: None,
+                    review_on: None,
+                    supersedes: None,
+                    aliases: Vec::new(),
+                    headings: Vec::new(),
+                    links: Vec::new(),
+                    words: 0,
+                    created: dates::iso_date(created_days),
+                    created_days,
+                    modified_ms: file.modified_ms,
+                    bytes: file.size as usize,
+                });
+                continue;
             }
             let raw = match fs::read(&file.path) {
                 Ok(bytes) => bytes,
@@ -369,6 +417,15 @@ fn build_lookup(notes: &[Note]) -> HashMap<String, Vec<usize>> {
         if let Some((_, stem)) = note.id.rsplit_once('/') {
             insert(stem.to_lowercase(), index);
         }
+        if note.kind.as_deref() == Some("pdf") {
+            let lower = note.id.to_lowercase();
+            if let Some(stem) = lower.strip_suffix(".pdf") {
+                insert(stem.to_string(), index);
+                if let Some((_, tail)) = stem.rsplit_once('/') {
+                    insert(tail.to_string(), index);
+                }
+            }
+        }
         insert(note.title.to_lowercase(), index);
         for alias in &note.aliases {
             insert(alias.to_lowercase(), index);
@@ -449,7 +506,10 @@ fn collect_files(root: &Path, opts: ScanOptions) -> Result<(Vec<FileRef>, Vec<St
                 stack.push((entry.path(), depth + 1));
                 continue;
             }
-            if !file_type.is_file() || !name.to_ascii_lowercase().ends_with(".md") {
+            let lower_name = name.to_ascii_lowercase();
+            let is_md = lower_name.ends_with(".md");
+            let is_pdf = lower_name.ends_with(".pdf");
+            if !file_type.is_file() || (!is_md && !is_pdf) {
                 continue;
             }
             let absolute = entry.path();
@@ -465,12 +525,21 @@ fn collect_files(root: &Path, opts: ScanOptions) -> Result<(Vec<FileRef>, Vec<St
             if rel_string.is_empty() {
                 continue;
             }
-            let id = rel_string[..rel_string.len() - 3].to_string();
+            let id = if is_pdf {
+                rel_string
+            } else {
+                rel_string[..rel_string.len() - 3].to_string()
+            };
             let meta = match entry.metadata() {
                 Ok(meta) => meta,
                 Err(_) => continue,
             };
-            if meta.len() > opts.max_note_bytes {
+            let limit = if is_pdf {
+                MAX_PDF_BYTES
+            } else {
+                opts.max_note_bytes
+            };
+            if meta.len() > limit {
                 skipped_large += 1;
                 continue;
             }
@@ -485,6 +554,7 @@ fn collect_files(root: &Path, opts: ScanOptions) -> Result<(Vec<FileRef>, Vec<St
                 path: absolute,
                 modified_ms,
                 size: meta.len(),
+                pdf: is_pdf,
             });
         }
     }
@@ -677,5 +747,43 @@ mod tests {
             ScanOptions::default(),
         );
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn indexes_pdf_files_as_source_notes() {
+        let dir = sample();
+        fs::create_dir_all(dir.path().join("Books")).unwrap();
+        fs::write(
+            dir.path().join("Books/Some Book.pdf"),
+            b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n",
+        )
+        .unwrap();
+        write(
+            dir.path(),
+            "Index",
+            "Read [[Some Book.pdf#page=4]] and [[Some Book#page=1]].",
+        );
+        let vault = Vault::load(dir.path(), "Test", ScanOptions::default()).unwrap();
+        let index = vault.index_of("Books/Some Book.pdf").expect("pdf note");
+        let pdf = &vault.notes[index];
+        assert_eq!(pdf.title, "Some Book");
+        assert_eq!(pdf.folder, "Books");
+        assert_eq!(pdf.kind.as_deref(), Some("pdf"));
+        assert_eq!(pdf.properties.get("type").map(String::as_str), Some("pdf"));
+        assert_eq!(pdf.body, "");
+        assert_eq!(pdf.words, 0);
+        assert_eq!(vault.resolve("Some Book.pdf"), Some(index));
+        assert_eq!(vault.resolve("Some Book"), Some(index));
+        assert_eq!(vault.resolve("Books/Some Book"), Some(index));
+        let idx = vault.index_of("Index").unwrap();
+        let weight = vault
+            .edges
+            .iter()
+            .find(|e| e.from == idx && e.to == index)
+            .map(|e| e.weight)
+            .unwrap_or(0);
+        assert_eq!(weight, 2);
+        // Markdown notes are unchanged by the PDF scan path.
+        assert!(vault.note("Ideas/Deep Work").is_some());
     }
 }
