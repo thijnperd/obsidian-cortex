@@ -782,7 +782,7 @@ async function main() {
     await page.goto(siteServer.url, { waitUntil: 'domcontentloaded' });
     const ogRes = await fetch(`${siteServer.url}social-preview.jpg`);
     assert.equal(ogRes.status, 200, 'Expected OG social-preview.jpg to serve HTTP 200');
-    for (const tabId of ['universe', 'replay', 'atlas', 'bento', 'decisions', 'brain']) {
+    for (const tabId of ['universe', 'rho', 'replay', 'atlas', 'bento', 'decisions', 'notes', 'brain']) {
       await page.locator(`[data-view-tab="${tabId}"]`).click();
       await page.waitForFunction(
         (id) =>

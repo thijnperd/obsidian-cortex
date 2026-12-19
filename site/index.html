@@ -52,7 +52,7 @@
       </a>
 
       <nav class="site-nav" aria-label="Primary">
-        <a href="#views">Six views</a>
+        <a href="#views">Eight views</a>
         <a href="#decisions">Decisions</a>
         <a href="#mcp">Agent-safe MCP</a>
         <a href="#local-first">Local-first</a>
@@ -125,7 +125,7 @@
           </figure>
           <div class="hero-chip hero-chip-a" aria-hidden="true">
             <span class="chip-dot"></span>
-            <span><strong>6</strong> lenses, one graph</span>
+            <span><strong>8</strong> lenses, one graph</span>
           </div>
           <div class="hero-chip hero-chip-b" aria-hidden="true">
             <span class="chip-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
@@ -136,8 +136,8 @@
 
       <div class="container hero-stats" aria-label="At a glance">
         <div class="hero-stat">
-          <span class="stat-value">06</span>
-          <span class="stat-label">views from one scan</span>
+          <span class="stat-value">08</span>
+          <span class="stat-label">views and looks from one scan</span>
         </div>
         <div class="hero-stat">
           <span class="stat-value">1</span>
@@ -157,10 +157,10 @@
     <section class="section" id="views" aria-labelledby="views-heading">
       <div class="container">
         <header class="section-head section-head-center">
-          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>One vault scan, six lenses</p>
+          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>One vault scan, every lens</p>
           <h2 class="section-title" id="views-heading">Switch the lens, keep the map.</h2>
           <p class="section-sub">
-            The layout is deterministic, so a folder stays where you learned it. Move between Brain, Graph, Timeline, Atlas, Bento, and Decisions in a keystroke — or run anything from the unified Command Palette.
+            The layout is deterministic, so a folder stays where you learned it. Move between Brain, Graph, Rho Network, Timeline, Atlas, Bento, Decisions, and the Notes studio in a keystroke — or run anything from the unified Command Palette.
           </p>
         </header>
 
@@ -169,10 +169,12 @@
             <div class="showcase-tabs" role="tablist" aria-label="Cortex views">
               <button class="showcase-tab" type="button" role="tab" id="tab-brain" data-view-tab="brain" aria-selected="true" tabindex="0">Brain</button>
               <button class="showcase-tab" type="button" role="tab" id="tab-universe" data-view-tab="universe" aria-selected="false" tabindex="-1">Graph</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-rho" data-view-tab="rho" aria-selected="false" tabindex="-1">Rho Network</button>
               <button class="showcase-tab" type="button" role="tab" id="tab-replay" data-view-tab="replay" aria-selected="false" tabindex="-1">Timeline</button>
               <button class="showcase-tab" type="button" role="tab" id="tab-atlas" data-view-tab="atlas" aria-selected="false" tabindex="-1">Atlas</button>
               <button class="showcase-tab" type="button" role="tab" id="tab-bento" data-view-tab="bento" aria-selected="false" tabindex="-1">Bento</button>
               <button class="showcase-tab" type="button" role="tab" id="tab-decisions" data-view-tab="decisions" aria-selected="false" tabindex="-1">Decisions</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-notes" data-view-tab="notes" aria-selected="false" tabindex="-1">Notes studio</button>
             </div>
             <span class="showcase-hint" aria-hidden="true">← → to switch</span>
           </div>
@@ -185,7 +187,7 @@
                 </div>
                 <div class="showcase-caption">
                   <div class="caption-copy">
-                    <span class="caption-index">01 / 06</span>
+                    <span class="caption-index">01 / 08</span>
                     <h3>Brain — folded cortical memory palace</h3>
                     <p>Folders become regions on a translucent cortical surface and wikilinks become fibre tracts you can orbit and click straight into.</p>
                   </div>
@@ -201,9 +203,25 @@
                 </div>
                 <div class="showcase-caption">
                   <div class="caption-copy">
-                    <span class="caption-index">02 / 06</span>
+                    <span class="caption-index">02 / 08</span>
                     <h3>Graph — folder galaxies unwrapped</h3>
                     <p>Spot orphan notes, cross-project bridges, and local two-hop neighbourhoods without losing the global vault context.</p>
+                  </div>
+                  <a class="btn btn-primary" href="./demo/?view=universe">Try Graph live →</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-rho" data-view-panel="rho" hidden="until-found">
+              <div class="showcase-card">
+                <div class="showcase-media">
+                  <img src="./screenshots/08-rho-network.jpg" width="1440" height="900" loading="lazy" alt="Cortex Rho Network look: black-and-white orbital rings around a wireframe graticule globe" />
+                </div>
+                <div class="showcase-caption">
+                  <div class="caption-copy">
+                    <span class="caption-index">03 / 08</span>
+                    <h3>Rho Network — a monochrome observatory</h3>
+                    <p>A black-and-white Galaxy look with a wireframe graticule globe at the core, silver particle rings, monochrome stars and a scan-grid backdrop.</p>
                   </div>
                   <a class="btn btn-primary" href="./demo/?view=universe">Try Graph live →</a>
                 </div>
@@ -217,7 +235,7 @@
                 </div>
                 <div class="showcase-caption">
                   <div class="caption-copy">
-                    <span class="caption-index">03 / 06</span>
+                    <span class="caption-index">04 / 08</span>
                     <h3>Timeline — replay how your thinking grew</h3>
                     <p>Scrub or play your vault in creation order to answer “what was I thinking then?” without digging through nested directories.</p>
                   </div>
@@ -233,7 +251,7 @@
                 </div>
                 <div class="showcase-caption">
                   <div class="caption-copy">
-                    <span class="caption-index">04 / 06</span>
+                    <span class="caption-index">05 / 08</span>
                     <h3>Atlas — folders as countries, links as roads</h3>
                     <p>A deterministic cartographic map sized by note count, turning dense journals into stippled terrain instead of label walls.</p>
                   </div>
@@ -249,7 +267,7 @@
                 </div>
                 <div class="showcase-caption">
                   <div class="caption-copy">
-                    <span class="caption-index">05 / 06</span>
+                    <span class="caption-index">06 / 08</span>
                     <h3>Bento — every folder at a glance</h3>
                     <p>Each folder becomes a box sized by its share of the vault, surfacing its highest-signal notes with zero WebGL overhead.</p>
                   </div>
@@ -265,11 +283,27 @@
                 </div>
                 <div class="showcase-caption">
                   <div class="caption-copy">
-                    <span class="caption-index">06 / 06</span>
+                    <span class="caption-index">07 / 08</span>
                     <h3>Decisions — what you concluded, and on what</h3>
                     <p>Research briefs and idea refinements grouped by frontmatter status, complete with confidence meters, review dates, and clickable sources.</p>
                   </div>
                   <a class="btn btn-primary" href="./demo/?view=decisions">Try Decisions live →</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-notes" data-view-panel="notes" hidden="until-found">
+              <div class="showcase-card">
+                <div class="showcase-media">
+                  <img src="./screenshots/07-notes-studio.jpg" width="1440" height="900" loading="lazy" alt="Cortex Notes studio: live Markdown editor with title, properties, formatting toolbar and wikilinks" />
+                </div>
+                <div class="showcase-caption">
+                  <div class="caption-copy">
+                    <span class="caption-index">08 / 08</span>
+                    <h3>Notes studio — Notion &amp; Obsidian inspired writing</h3>
+                    <p>A live title, selection bubble, slash commands, properties and <code>[[wikilinks]]</code> stay backed by plain Markdown, with a folder tree and connections pane in reach.</p>
+                  </div>
+                  <a class="btn btn-primary" href="./demo/?view=notes">Open Notes live →</a>
                 </div>
               </div>
             </div>

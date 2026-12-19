@@ -57,7 +57,7 @@ are; deleting the folder is the uninstall.
   view, with a wireframe graticule globe at the core, silver particle rings and
   a scan-grid backdrop.
 - **Revamped landing page:** the product page now leads with a layered shader
-  hero, a flow section, a fresh six-view showcase and platform-aware downloads.
+  hero, a flow section, a fresh eight-view showcase and platform-aware downloads.
 
 The full notes are in [docs/releases/v3.0.1.md](docs/releases/v3.0.1.md).
 
