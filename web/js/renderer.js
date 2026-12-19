@@ -4,6 +4,8 @@
 // between the universe and the brain only costs one texture upload per frame.
 
 import { BRAIN_MESH } from './brain-mesh.js';
+import { spatialLayout, buildParticles } from './spatial.js';
+import { PARTICLE_VS, PARTICLE_FS, PLANET_VS, PLANET_FS, DISK_VS, DISK_FS } from './scene-shaders.js';
 import { createProgram, createTarget, destroyTarget, initGL } from './gl.js';
 import { buildAppearValues, buildBrainPositions } from './morph.js';
 import { diaryFolders, isOverview } from './scale.js';
@@ -68,6 +70,9 @@ export class Renderer {
 
     this.programs = {
       stars: createProgram(gl, STAR_VS, STAR_FS, 'stars'),
+      dust: createProgram(gl, PARTICLE_VS, PARTICLE_FS, 'stardust'),
+      planets: createProgram(gl, PLANET_VS, PLANET_FS, 'planets'),
+      disk: createProgram(gl, DISK_VS, DISK_FS, 'accretion disk'),
       edges: createProgram(gl, EDGE_VS, EDGE_FS, 'arcs'),
       halo: createProgram(gl, HALO_VS, HALO_FS, 'galaxy haze'),
       shell: createProgram(gl, SHELL_VS, SHELL_FS, 'brain shell'),
@@ -81,6 +86,8 @@ export class Renderer {
     this.quadCorners = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
     this.edgeCorners = this.createBuffer(new Float32Array([0, -1, 0, 1, 1, -1, 1, 1]));
     this.buildShell();
+    this.scene = 'brain';
+    this.particles = new Map();
 
     this.count = 0;
     this.nodes = [];
@@ -153,6 +160,7 @@ export class Renderer {
 
     this.shellCount = indices.length;
     this.shellPositionsArray = positions;
+    this.shellFaces = indices;
     this.shellPositions = this.createBuffer(positions);
     this.shellNormals = this.createBuffer(normals);
     this.shellIndices = gl.createBuffer();
@@ -193,7 +201,7 @@ export class Renderer {
     const halfWidth = Math.max(1, width >> 1);
     const halfHeight = Math.max(1, height >> 1);
     this.targets = {
-      scene: createTarget(gl, width, height),
+      scene: createTarget(gl, width, height, true),
       bright: createTarget(gl, halfWidth, halfHeight),
       blur: createTarget(gl, halfWidth, halfHeight),
     };
@@ -217,6 +225,9 @@ export class Renderer {
     const gl = this.gl;
     this.graph = graph;
     this.nodes = graph.nodes || [];
+    this.layouts = {};
+    this.folders = [...graph.meta.folders].sort((a,b) => a.name < b.name ? -1 : a.name === b.name ? 0 : 1);
+    this.releaseParticles('orbits');
     this.edges = graph.edges || [];
     const count = this.nodes.length;
     this.count = count;
@@ -243,7 +254,7 @@ export class Renderer {
     this.crowdEdge = Math.min(1, (this.overview ? 180 : 240) / Math.max(1, count));
     this.texHeight = Math.max(1, Math.ceil(count / TEX_WIDTH));
     this.posData = new Float32Array(this.texWidth * this.texHeight * 4);
-    this.universe = new Float32Array(count * 3);
+    this.layouts.replay = new Float32Array(count * 3);
     const brain = buildBrainPositions(
       this.nodes,
       graph.meta.folders.map((folder) => folder.name),
@@ -287,9 +298,9 @@ export class Renderer {
       const x = node.x;
       const y = node.y;
       const z = node.z;
-      this.universe[index * 3] = x;
-      this.universe[index * 3 + 1] = y;
-      this.universe[index * 3 + 2] = z;
+      this.layouts.replay[index * 3] = x;
+      this.layouts.replay[index * 3 + 1] = y;
+      this.layouts.replay[index * 3 + 2] = z;
       this.posData[index * 4] = x;
       this.posData[index * 4 + 1] = y;
       this.posData[index * 4 + 2] = z;
@@ -354,7 +365,7 @@ export class Renderer {
     this.morph = -1;
     this.focusIndex = null;
     this.selection = new Set();
-    this.setMorph(0);
+    this.setScene(this.scene);
     this.updateFocus();
   }
 
@@ -487,6 +498,17 @@ export class Renderer {
     gl.vertexAttribPointer(6, 3, gl.FLOAT, false, stride, 16);
     gl.vertexAttribDivisor(6, 1);
     gl.bindVertexArray(null);
+  }
+
+  setScene(mode) {
+    this.scene = mode;
+    const layout = mode === 'brain' ? 'universe' : mode;
+    this.universe = this.layouts[layout] ??= spatialLayout(this.nodes, layout);
+    this.setMorph(mode === 'brain' ? 1 : 0, true);
+  }
+
+  get positions() {
+    return this.scene === 'brain' ? this.brain : this.universe;
   }
 
   setMorph(value, force = false) {
@@ -662,6 +684,61 @@ export class Renderer {
     }
   }
 
+  releaseParticles(mode) {
+    const batch = this.particles.get(mode);
+    if (!batch) return;
+    this.gl.deleteBuffer(batch.buffer);
+    this.gl.deleteVertexArray(batch.vao);
+    this.particles.delete(mode);
+  }
+
+  drawParticles(camera) {
+    const gl = this.gl;
+    const mode = this.scene;
+    if (mode === 'replay' || !this.count || (mode === 'brain' && this.brainMode === 'notes')) return;
+    let batch = this.particles.get(mode);
+    if (!batch) {
+      const data = buildParticles(mode, this.shellPositionsArray, this.shellFaces, this.folders, PALETTE);
+      batch = { buffer: this.createBuffer(data), vao: gl.createVertexArray(), count: data.length / 8 };
+      gl.bindVertexArray(batch.vao);
+      for (let i = 0; i < 3; i++) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, i === 2 ? 2 : 3, gl.FLOAT, false, 32, i * 12);
+      }
+      this.particles.set(mode, batch);
+    }
+    const p = this.programs.dust;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(loc(gl,p,'uViewProj'), false, camera.viewProjection);
+    gl.uniform1f(loc(gl,p,'uTime'), this.time);
+    gl.uniform1f(loc(gl,p,'uPixel'), this.dpr);
+    gl.uniform1f(loc(gl,p,'uDistance'), mode === 'brain' ? 1.65 : 2.45);
+    const intensity = mode === 'brain' ? .64 * this.morph : 1 - this.morph;
+    gl.uniform1f(loc(gl,p,'uStrength'), intensity * (this.localNodes || this.focusIndex != null ? .38 : 1));
+    gl.bindVertexArray(batch.vao);
+    gl.drawArrays(gl.POINTS, 0, batch.count);
+  }
+
+  drawBodies(camera, hub) {
+    const gl = this.gl;
+    const planets = this.scene === 'orbits';
+    const p = planets ? this.programs.planets : this.programs.disk;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(loc(gl,p,'uView'), false, camera.view);
+    gl.uniformMatrix4fv(loc(gl,p,'uProjection'), false, camera.projection);
+    gl.uniform1f(loc(gl,p,'uTime'), this.time);
+    gl.bindVertexArray(this.nodeVao);
+    if (planets) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.positionsTexture);
+      gl.uniform1i(loc(gl,p,'uTexWidth'), this.texWidth);
+      gl.uniform1f(loc(gl,p,'uScale'), hub ? 0 : Math.max(.003, Math.min(.047, .28/Math.sqrt(this.count))));
+    }
+    gl.blendFunc(planets ? gl.SRC_ALPHA : gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, hub ? 1 : this.count);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
+  }
+
   render(camera, time) {
     const gl = this.gl;
     if (!this.graph || !this.targets) return;
@@ -671,12 +748,12 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, targets.scene.framebuffer);
     gl.viewport(0, 0, this.width, this.height);
     gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
 
-    if (this.hazeCount > 0 && this.morph < 0.98) {
+    if (this.hazeCount > 0 && this.scene === 'replay') {
       const program = this.programs.halo;
       gl.useProgram(program);
       gl.uniformMatrix4fv(loc(gl, program, 'uViewProj'), false, camera.viewProjection);
@@ -692,14 +769,21 @@ export class Renderer {
       gl.uniformMatrix4fv(loc(gl, program, 'uViewProj'), false, camera.viewProjection);
       gl.uniform3fv(loc(gl, program, 'uEye'), camera.eye);
       gl.uniform1f(loc(gl, program, 'uOpacity'), this.morph);
-      // Front faces only: with additive blending, drawing both sides of a
-      // 20k-triangle surface turns the interior into milk.
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.BACK);
+      gl.enable(gl.DEPTH_TEST);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindVertexArray(this.shellVao);
       gl.drawElements(gl.TRIANGLES, this.shellCount, gl.UNSIGNED_SHORT, 0);
-      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.DEPTH_TEST);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ONE);
     }
+
+    const orbits = this.scene === 'orbits' && this.count > 0;
+    if (orbits) {
+      gl.enable(gl.DEPTH_TEST);
+      this.drawBodies(camera, true);
+      gl.depthMask(false);
+    }
+    this.drawParticles(camera);
 
     if (this.edgeInstances > 0) {
       const program = this.programs.edges;
@@ -714,7 +798,7 @@ export class Renderer {
       gl.uniform1f(loc(gl, program, 'uReveal'), this.reveal);
       gl.uniform1f(loc(gl, program, 'uThickness'), this.brainMode === 'notes' && this.morph > 0.5 ? 1.18 : 1.0);
       gl.uniform1f(loc(gl, program, 'uMorph'), this.morph);
-      gl.uniform1f(loc(gl, program, 'uDensity'), this.density);
+      gl.uniform1f(loc(gl, program, 'uDensity'), this.density * (orbits ? .28 : .68));
       gl.uniform1f(loc(gl, program, 'uCrowd'), this.crowd);
       gl.uniform1f(
         loc(gl, program, 'uCrowdEdge'),
@@ -724,7 +808,12 @@ export class Renderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.edgeInstances);
     }
 
-    if (this.count > 0) {
+    if (this.count && this.scene === 'universe') this.drawBodies(camera, true);
+    if (orbits) {
+      gl.depthMask(true);
+      this.drawBodies(camera, false);
+      gl.disable(gl.DEPTH_TEST);
+    } else if (this.count > 0) {
       const program = this.programs.stars;
       const starModeInt = this.starMode === 'anime' ? 1 : this.starMode === 'dots' ? 2 : 0;
       gl.useProgram(program);
@@ -867,7 +956,8 @@ export class Renderer {
     let best = -1;
     let bestScore = 26;
     for (let index = 0; index < this.count; index += 1) {
-      if (this.screen[index * 4 + 3] < 0.2) continue;
+      if (this.screen[index * 4 + 3] < 0.2 || this.hiddenFolders.has(this.nodes[index].folder)
+        || (this.localNodes && !this.localNodes.has(index))) continue;
       const dx = x - this.screen[index * 4];
       const dy = y - this.screen[index * 4 + 1];
       const distance = Math.hypot(dx, dy);
@@ -883,6 +973,7 @@ export class Renderer {
 
   dispose() {
     const gl = this.gl;
+    for (const mode of this.particles.keys()) this.releaseParticles(mode);
     if (this.targets) {
       destroyTarget(gl, this.targets.scene);
       destroyTarget(gl, this.targets.bright);

@@ -6,8 +6,9 @@ const DEG = Math.PI / 180;
 
 export class Camera {
   constructor() {
-    this.yaw = 0.55;
-    this.pitch = 0.22;
+    this.yaw = 1.05;
+    this.pitch = 0.23;
+    this.roll = .09;
     this.distance = 2.4;
     this.desiredDistance = 2.4;
     this.target = [0, 0, 0];
@@ -18,7 +19,6 @@ export class Camera {
     this.idle = 10;
     this.autoRotate = true;
     this.dragging = false;
-    this.zoomHold = 0;
     this.eye = [0, 0, 0];
     this.view = new Float32Array(16);
     this.projection = new Float32Array(16);
@@ -39,7 +39,6 @@ export class Camera {
     // A section needs closer framing than the whole vault; the old 1.6 floor
     // stopped the camera before a single galaxy filled the view.
     this.desiredDistance = clamp(this.desiredDistance * Math.exp(delta * 0.0011), 0.45, 8.5);
-    this.zoomHold = 1.2;
     this.idle = 0;
   }
 
@@ -47,16 +46,23 @@ export class Camera {
     this.desiredTarget = [...target];
     this.desiredDistance = clamp(distance, 0.45, 3.4);
     this.sectionFocus = true;
-    this.zoomHold = 0;
     this.idle = 0;
   }
 
   frame(mode) {
+    if (mode !== this.mode) this.reset(mode);
     this.desiredTarget = [0, 0, 0];
-    this.desiredDistance = mode === 'brain' ? 2.05 : 2.4;
+    this.desiredDistance = mode === 'brain' ? 1.97 : mode === 'replay' ? 2.4 : 2.64;
     this.sectionFocus = false;
-    this.zoomHold = 0;
     this.idle = 0;
+  }
+
+  reset(mode) {
+    this.mode = mode;
+    this.velocityYaw = this.velocityPitch = 0;
+    [this.yaw, this.pitch, this.roll] = mode === 'brain' ? [1.05,.23,.09]
+      : mode === 'orbits' ? [.15,.53,-.22]
+      : mode === 'universe' ? [-.43,.62,.29] : [.55,.22,0];
   }
 
   update(dt) {
@@ -80,8 +86,7 @@ export class Camera {
       this.target[axis] += (this.desiredTarget[axis] - this.target[axis]) * follow;
     }
 
-    if (this.zoomHold > 0) this.zoomHold = Math.max(0, this.zoomHold - dt);
-    if (!this.dragging && this.zoomHold === 0) {
+    if (!this.dragging) {
       this.distance += (this.desiredDistance - this.distance) * Math.min(1, dt * 3.2);
     }
 
@@ -94,7 +99,10 @@ export class Camera {
     this.eye[1] = this.target[1] + Math.sin(this.pitch) * distance;
     this.eye[2] = this.target[2] + Math.cos(this.yaw) * cosPitch * distance;
 
-    lookAt(this.view, this.eye, this.target, [0, 1, 0]);
+    const bank = Math.sin(this.roll);
+    lookAt(this.view, this.eye, this.target, [
+      bank * Math.cos(this.yaw), Math.cos(this.roll), -bank * Math.sin(this.yaw),
+    ]);
     perspective(this.projection, 45 * DEG, this.aspect, 0.05, 100);
     multiply(this.viewProjection, this.projection, this.view);
   }

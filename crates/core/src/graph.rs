@@ -51,6 +51,8 @@ pub struct Node {
     pub title: String,
     pub folder: String,
     pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub properties: BTreeMap<String, String>,
     pub created: String,
     pub words: usize,
     pub degree: usize,
@@ -152,6 +154,7 @@ impl GraphData {
                     title: note.title.clone(),
                     folder: note.folder.clone(),
                     tags: note.tags.iter().take(6).cloned().collect(),
+                    properties: note.properties.clone(),
                     created: note.created.clone(),
                     words: note.words,
                     degree: degree[index],
@@ -443,6 +446,20 @@ mod tests {
     fn handles_empty_graph() {
         assert!(pagerank(0, &[]).is_empty());
         assert!(communities(0, &[]).is_empty());
+    }
+
+    #[test]
+    fn exports_only_navigation_and_book_properties() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Book.md"),
+            "---\ntype: book\nauthor: Author\npages: 220\nup: [[Shelf]]\nprivate: secret\n---\n# Book").unwrap();
+        let vault = Vault::load(dir.path(), "T", Default::default()).unwrap();
+        let graph = GraphData::build(&vault, "t", &LayoutOptions::default());
+        let props = &graph.nodes[0].properties;
+        assert_eq!(props["type"], "book");
+        assert_eq!(props["pages"], "220");
+        assert_eq!(props["up"], "[[Shelf]]");
+        assert!(!graph.to_json().contains("secret"));
     }
 
     #[test]

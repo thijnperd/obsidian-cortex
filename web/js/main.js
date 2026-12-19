@@ -16,13 +16,14 @@ import { Atlas } from './atlas.js';
 import {
   attachEditor,
   attachSelectionBubble,
+  createDraftWriter,
   initRovingToolbar,
   openSlashMenu,
   runEditorCommand,
 } from './editor.js';
 import { mountLiveEditor } from './live-editor.js';
 import { Tutorial } from './tutorial.js';
-import { diaryFolders, isOverview } from './scale.js';
+import { isOverview } from './scale.js';
 import { applyPlatformHints, isIOSDevice, key, mod } from './platform.js';
 import * as localvault from './localvault.js';
 
@@ -357,12 +358,6 @@ function setPanelWidth(px, { persist = false } = {}) {
 const isMobileViewport = () => Boolean(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
 const isTabletViewport = () => Boolean(window.matchMedia && window.matchMedia('(max-width: 1120px)').matches);
 
-const SECONDARY_MOBILE_MODES = {
-  atlas: 'Atlas',
-  replay: 'Timeline',
-  bento: 'Bento',
-};
-
 let lastMobileViewport = isMobileViewport();
 let lastTabletViewport = isTabletViewport();
 
@@ -381,13 +376,6 @@ function syncMobileBackdrop() {
 }
 
 function syncMobileMoreState() {
-  const secondaryLabel = SECONDARY_MOBILE_MODES[state.mode] || null;
-  if (els.mobileMoreBtn) {
-    els.mobileMoreBtn.classList.toggle('is-active', Boolean(secondaryLabel));
-  }
-  if (els.mobileMoreLabel) {
-    els.mobileMoreLabel.textContent = secondaryLabel || 'More';
-  }
   if (els.mobileMoreSheet) {
     els.mobileMoreSheet.querySelectorAll('[data-mobile-mode]').forEach((btn) => {
       const active = btn.dataset.mobileMode === state.mode;
@@ -661,11 +649,12 @@ function launchView() {
   return checked ? checked.value : 'universe';
 }
 
-const VIEWS = new Set(['notes', 'universe', 'brain', 'replay', 'atlas', 'bento', 'decisions']);
+const VIEWS = new Set(['notes', 'universe', 'brain', 'orbits', 'replay', 'atlas', 'bento', 'decisions']);
 
 /// A marketing link can name the view it wants: `?view=brain`.
 function requestedView() {
   const view = new URLSearchParams(window.location.search).get('view');
+  if (view === 'galaxy') return 'universe';
   return VIEWS.has(view) ? view : null;
 }
 
@@ -759,6 +748,7 @@ async function importLocalVault(source) {
   }
   try {
     const graph = await localvault.buildLocalVault(files);
+    if (state.studio.dirty && !(await saveStudioDraft())) return;
     resetVaultState();
     state.live = false;
     state.vaultId = null;
@@ -1038,14 +1028,45 @@ function wire() {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', onResize);
 
+  const resize = new ResizeObserver(() => {
+    if (!els.canvas.hidden) resizeCamera();
+    if (!els.atlas.hidden) state.atlas?.resize();
+  });
+  resize.observe(els.canvas);
+  resize.observe(els.atlas);
+
+  const pause = document.getElementById('map-pause');
+  function setMotion(enabled) {
+    state.camera.autoRotate = enabled;
+    pause.setAttribute('aria-pressed', String(!enabled));
+    pause.title = enabled ? 'Pause motion' : 'Resume motion';
+    pause.setAttribute('aria-label', pause.title);
+  }
+  setMotion(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+  pause.onclick = () => setMotion(!state.camera.autoRotate);
+  const labels = document.getElementById('map-labels');
+  labels.onclick = () => {
+    els.labels.hidden = !els.labels.hidden;
+    labels.setAttribute('aria-pressed', String(!els.labels.hidden));
+  };
+  document.getElementById('map-reset').onclick = resetCamera;
+  document.getElementById('map-zoom-out').onclick = () => state.camera.zoom(190);
+  document.getElementById('map-zoom-in').onclick = () => state.camera.zoom(-190);
+  const explore = document.getElementById('explore-button');
+  explore.addEventListener('click', () => {
+    if (explore.getAttribute('aria-pressed') === 'true') {
+      document.querySelector('.map-views .is-active')?.focus();
+    } else {
+      setMode(explore.dataset.lastMap || 'universe');
+    }
+  });
   document.querySelectorAll('.view[data-mode]').forEach((button) => {
     button.addEventListener('click', () => {
       const targetMode = button.dataset.mode;
       closeMobileDrawers();
       if (targetMode === 'notes' && isMobileViewport()) {
         if (state.mode === 'notes') {
-          if (state.studio.dirty) saveStudioDraft({ quiet: true });
-          setStudioMobileReading(false);
+          leaveStudioDocument();
           return;
         }
         state.studio.mobileReading = false;
@@ -1386,6 +1407,7 @@ async function openListedVault(vault) {
 }
 
 async function forgetVault(vault) {
+  if (vault.id === state.vaultId && state.studio.dirty && !(await saveStudioDraft())) return;
   try {
     await api.forgetVault(vault.id);
     if (vault.id === state.vaultId) {
@@ -1405,6 +1427,7 @@ async function forgetVault(vault) {
 
 async function switchVault(id, view) {
   const { graph, version } = await api.fetchGraph(id);
+  if (state.studio.dirty && !(await saveStudioDraft())) return;
   resetVaultState();
   state.vaultId = id;
   state.version = version;
@@ -1560,7 +1583,6 @@ function applyGraph(graph) {
     state.selected = index >= 0 ? index : null;
   }
   computeTimeline();
-  buildLabels();
   syncFolderFocus();
   syncSelection();
   syncAtlas();
@@ -1646,7 +1668,7 @@ function buildLabels() {
   state.folderLabels = [];
 
   const overview = isOverview(state.graph.nodes.length);
-  const diaries = state.renderer?.diaries || diaryFolders(state.graph.nodes);
+  const positions = state.renderer.positions;
   // A large vault opens as a folder overview: individual stars are too small
   // to label usefully, and a dozen labels only add noise. Hovering still names
   // a note, and a selected note keeps its label. When focused on a folder or
@@ -1664,14 +1686,16 @@ function buildLabels() {
   } else {
     ranked = allEntries.slice(0, overview ? 0 : 36);
   }
+  ranked = ranked.slice(0, 120);
   if (state.selected != null && !ranked.some((entry) => entry.index === state.selected)) {
     const index = state.selected;
     ranked.unshift({ node: state.graph.nodes[index], index });
   }
   for (const entry of ranked) {
-    const element = document.createElement('span');
+    const element = document.createElement('button');
+    element.type = 'button';
     element.className = 'star-label';
-    element.setAttribute('aria-hidden', 'true');
+    element.onclick = () => openNote(entry.index);
     element.textContent = entry.node.title;
     els.labels.appendChild(element);
     state.labels.push({ index: entry.index, element });
@@ -1681,43 +1705,16 @@ function buildLabels() {
   // are placed first in updateLabels so note labels yield to them instead of
   // the other way around.
   const sections = new Map();
-  for (const node of state.graph.nodes) {
-    const entry = sections.get(node.folder) || { x: 0, y: 0, z: 0, n: 0, radius: 0, ringNode: null };
-    entry.x += node.x; entry.y += node.y; entry.z += node.z; entry.n += 1;
-    if (!entry.ringNode || node.pagerank > entry.ringNode.pagerank) entry.ringNode = node;
-    sections.set(node.folder, entry);
-  }
-  for (const entry of sections.values()) {
-    entry.cx = entry.x / entry.n;
-    entry.cy = entry.y / entry.n;
-    entry.cz = entry.z / entry.n;
-  }
-  for (const node of state.graph.nodes) {
-    const entry = sections.get(node.folder);
-    if (!entry) continue;
-    const distance = Math.hypot(node.x - entry.cx, node.y - entry.cy, node.z - entry.cz);
-    if (distance > entry.radius) entry.radius = distance;
-  }
-
+  state.graph.nodes.forEach((node, i) => {
+    const top = sections.get(node.folder);
+    if (top == null || node.pagerank > state.graph.nodes[top].pagerank) sections.set(node.folder, i);
+  });
   const folders = [...state.graph.meta.folders]
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  // Atlas caps permanent country names at 26 in overview; section titles use
-  // the same limit instead of showing a title for only half the galaxies.
-  const named = overview ? folders.slice(0, 26) : folders;
-  for (const folder of named) {
-    const section = sections.get(folder.name);
-    if (!section || section.n === 0) continue;
-    const diary = diaries.has(folder.name);
-    const focusPosition = diary
-      ? [0, 0, 0]
-      : [section.cx, section.cy, section.cz];
-    const ringNode = section.ringNode;
-    const position = diary && ringNode
-      ? [ringNode.x, ringNode.y, ringNode.z]
-      : focusPosition;
-    const radius = diary ? 2.35 : Math.max(0.08, section.radius);
-    const focusDistance = diary ? 2.9 : clamp(radius * 3 + 0.35, 0.55, 2.4);
-
+  for (const folder of folders.slice(0, 26)) {
+    const index = sections.get(folder.name);
+    if (index == null) continue;
+    const position = positions.subarray(3 * index, 3 * index + 3);
     const element = document.createElement('button');
     element.type = 'button';
     element.className = 'star-label galaxy-label';
@@ -1729,11 +1726,7 @@ function buildLabels() {
     state.folderLabels.push({
       name: folder.name,
       element,
-      diary,
       position,
-      focusPosition,
-      focusDistance,
-      brainPosition: state.renderer.brainAnchors.get(folder.name) || null,
     });
   }
 }
@@ -1749,12 +1742,11 @@ function resizeCamera() {
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - (loop.last || now)) / 1000);
-  loop.last = now;
-  if (!state.renderer) return;
+  if (!state.renderer || document.hidden) return;
   // A 30 fps cap is invisible while orbiting a folder overview and halves
   // the per-frame label, projection and GPU work on a large vault.
   if (state.renderer.overview && now - (loop.drawn || 0) < 1000 / 30) return;
-  loop.drawn = now;
+  loop.last = loop.drawn = now;
   if (state.mode === 'atlas') {
     if (state.atlas) state.atlas.tick(now);
     return;
@@ -1762,7 +1754,7 @@ function loop(now) {
   // The boards and Notes Studio are DOM: no scene to draw, and no reason to keep paying for one.
   if (state.mode === 'decisions' || state.mode === 'bento' || state.mode === 'notes') return;
 
-  state.time += dt;
+  if (state.camera.autoRotate) state.time += dt;
 
   if (state.brain !== state.brainTarget) {
     const delta = state.brainTarget - state.brain;
@@ -1786,7 +1778,7 @@ function loop(now) {
 
   state.camera.update(dt);
   state.renderer.render(state.camera, state.time);
-  updateLabels();
+  if (!els.labels.hidden) updateLabels();
 }
 
 function updateLabels() {
@@ -1797,14 +1789,17 @@ function updateLabels() {
     : null;
   const width = els.canvas.clientWidth || 1;
   const height = els.canvas.clientHeight || 1;
-  const brain = state.brain > 0.35;
+  if (state.selected != null) {
+    const point = state.renderer.screenOf(state.selected);
+    placed.push({ x: point.x, y: point.y - 22, half: 100 });
+  }
 
   // Folder titles are the map's anchor, exactly as country names are in the
   // Atlas: place them first, strongest folders first, and let note labels yield.
   for (const label of state.folderLabels) {
-    const position = brain ? label.brainPosition : label.position;
+    const position = label.position;
     let visible = state.reveal >= 0.92
-      && Boolean(position)
+      && !state.local && (!state.folderFocus || state.folderFocus === label.name)
       && !state.hidden.has(label.name);
     let point = null;
     if (visible) {
@@ -1816,7 +1811,7 @@ function updateLabels() {
         width,
         height,
       );
-      if (!point || point.x < 24 || point.x > width - 24 || point.y < 24 || point.y > height - 36) {
+      if (!point || point.x < 24 || point.x > width - 24 || point.y < 88 || point.y > height - 50) {
         visible = false;
       }
     }
@@ -1850,7 +1845,8 @@ function updateLabels() {
     let visible = screen.alpha > 0.5 && !state.hidden.has(node.folder)
       && (!state.folderFocus || node.folder === state.folderFocus || state.selected === label.index)
       && (!state.local || state.local.nodes.has(label.index))
-      && screen.x > 40 && screen.x < width - 40 && screen.y > 24 && screen.y < height - 40;
+      && screen.x > 64 && screen.x < width - 64 && screen.y > 108 && screen.y < height - 42
+      && (focused || placed.length < (state.folderFocus || state.local ? 30 : 12));
     if (visible && focusSet && !focusSet.has(label.index)) visible = false;
     if (visible && !focused) {
       for (const other of placed) {
@@ -1863,6 +1859,7 @@ function updateLabels() {
     label.element.style.visibility = visible ? 'visible' : 'hidden';
     label.element.style.opacity = visible ? String(clamp(1.35 - screen.depth * 0.16, 0.28, 0.95)) : '0';
     if (visible) {
+      label.element.classList.toggle('is-active', focused);
       placed.push({ x: screen.x, y: screen.y, half: boxW * 0.5 });
       label.element.style.left = `${screen.x}px`;
       label.element.style.top = `${screen.y}px`;
@@ -1889,26 +1886,25 @@ function localAround(index) {
 }
 
 function frameLocal(nodes) {
+  const p = state.renderer.positions;
   let x = 0;
   let y = 0;
   let z = 0;
   for (const index of nodes) {
-    const node = state.graph.nodes[index];
-    x += node.x; y += node.y; z += node.z;
+    x += p[index*3]; y += p[index*3+1]; z += p[index*3+2];
   }
   const n = Math.max(1, nodes.size);
   const center = [x / n, y / n, z / n];
   let radius = 0;
   for (const index of nodes) {
-    const node = state.graph.nodes[index];
-    radius = Math.max(radius, Math.hypot(node.x - center[0], node.y - center[1], node.z - center[2]));
+    radius = Math.max(radius, Math.hypot(p[index*3] - center[0], p[index*3+1] - center[1], p[index*3+2] - center[2]));
   }
   state.camera.focusOn(center, clamp(radius * 2.6 + 0.35, 0.55, 2.5));
 }
 
 function showLocalGraph(index) {
   if (index == null || !state.graph) return;
-  if (state.mode !== 'universe') setMode('universe', { persist: false, animate: false });
+
   const nodes = localAround(index);
   state.local = { center: index, nodes };
   state.folderFocus = null;
@@ -1931,19 +1927,20 @@ function clearLocalGraph({ resetCamera = true, rerender = true } = {}) {
 }
 
 function focusFolder(name) {
-  const label = state.folderLabels.find((folder) => folder.name === name);
-  if (!label || !state.renderer) return;
-  const brain = state.brain > 0.35;
-  const target = brain
-    ? (label.diary ? [0, 0, 0] : label.brainPosition || label.focusPosition)
-    : label.focusPosition;
+  if (!state.renderer) return;
+  if (state.local) clearLocalGraph({ resetCamera: false, rerender: false });
   state.folderFocus = name;
-  state.camera.focusOn(target, brain ? 1.55 : label.focusDistance);
+  const members = new Set();
+  state.graph.nodes.forEach((node, index) => {
+    if (node.folder === name) members.add(index);
+  });
+  frameLocal(members);
   syncFolderFocus();
 }
 
 /// Reflect the focused section in the chip, the titles and the renderer dimming.
 function syncFolderFocus() {
+  if (state.graph) buildLabels();
   const active = Boolean(state.folderFocus);
   els.sectionFocus.hidden = !active;
   if (active) els.sectionFocusName.textContent = state.folderFocus;
@@ -1953,7 +1950,6 @@ function syncFolderFocus() {
     label.element.setAttribute('aria-pressed', String(current));
   }
   if (state.renderer) state.renderer.setFolderFocus(state.folderFocus);
-  if (state.graph) buildLabels();
 }
 
 function clearFolderFocus({ resetCamera = true } = {}) {
@@ -1970,17 +1966,15 @@ function formatDate(progress) {
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
 }
 
-function setMode(mode, { persist = true, animate = true } = {}) {
+async function setMode(mode, { persist = true, animate = true } = {}) {
   const prevMode = state.mode;
   if (prevMode === 'notes' && mode !== 'notes') {
-    if (state.studio.dirty) saveStudioDraft({ quiet: true });
+    if (state.studio.dirty && !(await saveStudioDraft())) return;
     cleanupStudioCanvas();
   }
   closeToolbarMoreMenu();
   closeMobileDrawers();
   state.mode = mode;
-  if (state.folderFocus) clearFolderFocus({ resetCamera: false });
-  if (state.local) clearLocalGraph({ resetCamera: false, rerender: false });
   ui.setModeButtons(mode);
   syncMobileMoreState();
   syncSettingsViews();
@@ -1992,7 +1986,8 @@ function setMode(mode, { persist = true, animate = true } = {}) {
   const domMode = boardMode || bentoMode || notesMode;
   els.replay.hidden = mode !== 'replay';
   els.canvas.hidden = atlasMode || domMode;
-  els.labels.hidden = atlasMode || domMode;
+  els.labels.hidden = atlasMode || domMode || document.getElementById('map-labels').getAttribute('aria-pressed') === 'false';
+  els.sectionFocus.hidden = atlasMode || domMode || !state.folderFocus;
   els.atlas.hidden = !atlasMode;
   els.decisions.hidden = !boardMode;
   els.bento.hidden = !bentoMode;
@@ -2019,13 +2014,19 @@ function setMode(mode, { persist = true, animate = true } = {}) {
     atlas.resize();
     atlas.dirty = true;
     els.atlas.focus({ preventScroll: true });
-  } else {
+  } else if (!domMode && state.renderer) {
     state.brainTarget = mode === 'brain' ? 1 : 0;
+    if (!animate || !state.camera.autoRotate) state.brain = state.brainTarget;
+    state.renderer.setScene(mode);
     state.camera.frame(mode);
+    if (state.local) frameLocal(state.local.nodes);
+    if (state.folderFocus) focusFolder(state.folderFocus);
+    else buildLabels();
     resizeCamera();
   }
 
-  if (mode === 'replay' && animate) {
+  if (prevMode === 'notes' && !domMode && state.detail) renderPanel(state.detail);
+  if (mode === 'replay' && animate && state.camera.autoRotate) {
     beginReplay();
   } else {
     state.replay.playing = false;
@@ -2782,7 +2783,7 @@ function buildTourSteps({ usedDemo, demoReason }) {
         'Click a folder title to fly into that section; `f` reframes the whole camera.',
         '`l` narrows the graph to the open note’s local neighbourhood.',
       ],
-      target: '.views [data-mode="universe"]',
+      target: ' .map-views [data-mode="universe"]',
       placement: 'bottom',
       enter: () => {
         closeCompose();
@@ -2915,7 +2916,7 @@ function buildTourSteps({ usedDemo, demoReason }) {
         'Drag and scroll behave like Graph; `f` resets the view.',
         'Nothing new is stored: this is one graph with another lens.',
       ],
-      target: '.views [data-mode="brain"]',
+      target: ' .map-views [data-mode="brain"]',
       placement: 'bottom',
       enter: () => {
         closePanel();
@@ -2932,7 +2933,7 @@ function buildTourSteps({ usedDemo, demoReason }) {
         'Play replays the vault; drag the scrubber to inspect a moment.',
         'Notes without dates are called out instead of inventing a history.',
       ],
-      target: '.views [data-mode="replay"]',
+      target: ' .map-views [data-mode="replay"]',
       placement: 'bottom',
       enter: () => {
         closePanel();
@@ -2949,7 +2950,7 @@ function buildTourSteps({ usedDemo, demoReason }) {
         'Dense folders become stipple, not a wall of black badges.',
         'Click a place to read it; click a folder in the sidebar to hide or show its country.',
       ],
-      target: '.views [data-mode="atlas"]',
+      target: ' .map-views [data-mode="atlas"]',
       placement: 'bottom',
       enter: () => {
         closePanel();
@@ -3310,6 +3311,7 @@ function onKeyDown(event) {
   else if (event.key === '4') setMode('atlas');
   else if (event.key === '5') setMode('decisions');
   else if (event.key === '6') setMode('bento');
+  else if (event.key === '7') setMode('orbits');
   else if (event.key === ' ' || event.key === 'Spacebar') {
     event.preventDefault();
     setMode(state.mode === 'brain' ? 'universe' : 'brain');
@@ -3338,12 +3340,16 @@ function onKeyDown(event) {
     toggleSelection(state.selected);
     if (state.detail && state.mode !== 'notes') renderPanel(state.detail);
   } else if (event.key.toLowerCase() === 'f') {
-    clearFolderFocus({ resetCamera: false });
-    state.camera.yaw = 0.55;
-    state.camera.pitch = 0.22;
-    state.camera.frame(state.mode);
-    if (state.atlas && state.mode === 'atlas') state.atlas.fit();
+    resetCamera();
   }
+}
+
+function resetCamera() {
+  if (state.mode === 'atlas') return state.atlas?.fit();
+  clearFolderFocus({ resetCamera: false });
+  clearLocalGraph({ resetCamera: false });
+  state.camera.reset(state.mode);
+  state.camera.frame(state.mode);
 }
 
 /* ---------- note panel + history ---------- */
@@ -3408,11 +3414,13 @@ function hasUnsavedEdits(noteId) {
 async function openNote(index, { record = true, reveal = true } = {}) {
   const node = state.graph.nodes[index];
   if (!node) return;
-  if (hasUnsavedEdits(node.id)) return;
-  if (state.mode === 'notes' && state.studio.dirty && state.detail && state.detail.id !== node.id) {
-    await saveStudioDraft({ quiet: true });
-  }
   const token = ++openToken;
+  if (hasUnsavedEdits(node.id)) return;
+  if (state.studio.dirty && !(await saveStudioDraft())) return;
+  if (token !== openToken) return;
+  const detail = await getDetail(node);
+  // Keep the current selection and draft if edits began during the fetch.
+  if (!detail || token !== openToken || state.studio.dirty || hasUnsavedEdits(detail.id)) return;
   const wasLocal = Boolean(state.local);
   state.selected = index;
   if (wasLocal) showLocalGraph(index);
@@ -3421,11 +3429,6 @@ async function openNote(index, { record = true, reveal = true } = {}) {
   if (record) pushHistory(node.id);
   recordRecentNote(node.id);
   ensureTabInStudio(node.id, true);
-  const detail = await getDetail(node);
-  if (!detail || token !== openToken) return;
-  // Edits may have started while this load was in flight; a note that landed
-  // after the first keystroke must not overwrite the draft underneath it.
-  if (hasUnsavedEdits(detail.id)) return;
   state.detail = detail;
   state.draft = detail.raw ?? detail.markdown ?? '';
   state.editing = false;
@@ -4109,7 +4112,8 @@ function ensureTabInStudio(noteId, makeActive = true) {
   prefs.set(studioTabsKey(), state.studio.tabs);
 }
 
-function closeStudioTab(noteId) {
+async function closeStudioTab(noteId) {
+  if (state.studio.activeId === noteId && state.studio.dirty && !(await saveStudioDraft())) return;
   const idx = state.studio.tabs.indexOf(noteId);
   if (idx < 0) return;
   state.studio.tabs.splice(idx, 1);
@@ -4344,6 +4348,13 @@ function renderNotesStudioHeaderControls() {
     } else if (state.studio.saving) {
       els.notesSaveStatus.textContent = 'Saving…';
       els.notesSaveStatus.dataset.state = 'saving';
+    } else if (state.studio.saveFailed) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Unsaved · Retry';
+      retry.addEventListener('click', () => saveStudioDraft({ quiet: false }));
+      els.notesSaveStatus.replaceChildren(retry);
+      els.notesSaveStatus.dataset.state = 'error';
     } else if (state.studio.dirty) {
       els.notesSaveStatus.textContent = 'Editing…';
       els.notesSaveStatus.dataset.state = 'dirty';
@@ -4669,52 +4680,57 @@ function onStudioEditorInput(textarea) {
   }, 850);
 }
 
+const flushStudioDraft = createDraftWriter(() => state.draft, async (content) => {
+  const noteId = state.detail.id;
+  if (state.live && !state.readOnly) {
+    const result = await api.saveNote({ id: noteId, content }, state.vaultId);
+    state.version = result.version;
+    state.cache.delete(noteId);
+    const fresh = await api.fetchNote(noteId, state.vaultId);
+    state.cache.set(noteId, fresh);
+    state.detail = fresh;
+    const idx = nodeIndex(noteId);
+    if (idx >= 0) {
+      state.graph.nodes[idx].words = fresh.words;
+      state.graph.nodes[idx].tags = fresh.tags || [];
+    }
+  } else {
+    await persistModifiedNoteSource(noteId, content);
+    const idx = nodeIndex(noteId);
+    if (idx >= 0) state.detail = localDetail(state.graph.nodes[idx]);
+  }
+});
+
 async function saveStudioDraft({ quiet = true } = {}) {
   clearTimeout(state.studio.autoSaveTimer);
-  if (!state.detail || !isVaultWritable()) return;
-  const noteId = state.detail.id;
-  const content = state.draft ?? state.detail.raw ?? state.detail.markdown ?? '';
+  if (!state.studio.dirty) return true;
+  if (!state.detail || !isVaultWritable()) return false;
 
   state.studio.saving = true;
   renderNotesStudioHeaderControls();
 
   try {
-    if (state.live && !state.readOnly) {
-      const result = await api.saveNote({ id: noteId, content }, state.vaultId);
-      state.version = result.version;
-      state.cache.delete(noteId);
-      const fresh = await api.fetchNote(noteId, state.vaultId);
-      state.cache.set(noteId, fresh);
-      if (state.detail && state.detail.id === noteId) {
-        state.detail = fresh;
-      }
-      const idx = nodeIndex(noteId);
-      if (idx >= 0 && state.graph.nodes[idx]) {
-        state.graph.nodes[idx].words = fresh.words;
-        state.graph.nodes[idx].tags = fresh.tags || [];
-      }
-    } else {
-      await persistModifiedNoteSource(noteId, content);
-      const idx = nodeIndex(noteId);
-      if (idx >= 0) {
-        state.detail = localDetail(state.graph.nodes[idx]);
-      }
-    }
-    if (state.draft === content) {
-      state.studio.dirty = false;
-    }
+    await flushStudioDraft();
+  } catch (error) {
     state.studio.saving = false;
+    state.studio.saveFailed = true;
+    renderNotesStudioHeaderControls();
+    if (!quiet) ui.toast(error.message || 'Could not save note');
+    return false;
+  }
+  if (state.studio.saving) {
+    clearTimeout(state.studio.autoSaveTimer);
+    state.studio.dirty = false;
+    state.studio.saving = false;
+    state.studio.saveFailed = false;
     renderNotesStudioHeaderControls();
     renderNotesStudioTabsBar();
     renderNotesStudioFeed();
     renderNotesStudioInspectorPane();
     renderSidebarTallies();
-    if (!quiet) ui.toast('Saved');
-  } catch (error) {
-    state.studio.saving = false;
-    renderNotesStudioHeaderControls();
-    if (!quiet) ui.toast(error.message || 'Could not save note');
   }
+  if (!quiet) ui.toast('Saved');
+  return true;
 }
 
 function setStudioEditorMode(mode) {
@@ -4768,13 +4784,15 @@ function toggleStudioZen(force) {
   }
 }
 
+async function leaveStudioDocument() {
+  if (state.studio.dirty && !(await saveStudioDraft())) return;
+  closeMobileDrawers();
+  setStudioMobileReading(false);
+}
+
 function wireNotesStudioEvents() {
   if (els.notesMobileBack) {
-    els.notesMobileBack.addEventListener('click', () => {
-      if (state.studio.dirty) saveStudioDraft({ quiet: true });
-      closeMobileDrawers();
-      setStudioMobileReading(false);
-    });
+    els.notesMobileBack.addEventListener('click', leaveStudioDocument);
   }
   if (els.notesFilter) {
     els.notesFilter.addEventListener('input', () => {
@@ -4918,12 +4936,12 @@ function wireNotesStudioEvents() {
     });
   }
   if (els.notesLocateGraph) {
-    els.notesLocateGraph.addEventListener('click', () => {
+    els.notesLocateGraph.addEventListener('click', async () => {
       if (!state.detail) return;
       const idx = nodeIndex(state.detail.id);
       if (idx >= 0) {
-        setMode('universe');
-        showLocalGraph(idx);
+        await setMode('universe');
+        if (state.mode === 'universe') showLocalGraph(idx);
       }
     });
   }
@@ -5421,12 +5439,21 @@ function buildPaletteCommands() {
     {
       kind: 'command',
       id: 'cmd:view:universe',
-      title: 'Switch to Graph view',
+      title: 'Switch to Galaxy view',
       subtitle: 'Folder galaxies and wikilink clusters',
       keywords: 'view graph universe 3d',
       shortcut: '1',
       pinned: state.mode === 'brain',
       run: () => setMode('universe'),
+    },
+    {
+      kind: 'command',
+      id: 'cmd:view:orbits',
+      title: 'Switch to Orbits view',
+      subtitle: 'One orbit per folder',
+      keywords: 'view planets orbits',
+      shortcut: '7',
+      run: () => setMode('orbits'),
     },
     {
       kind: 'command',
@@ -5449,7 +5476,7 @@ function buildPaletteCommands() {
     {
       kind: 'command',
       id: 'cmd:view:bento',
-      title: 'Switch to Bento view',
+      title: 'Switch to Library view',
       subtitle: 'Folders as boxes sized by note count',
       keywords: 'view bento overview grid',
       shortcut: '6',
@@ -5498,13 +5525,7 @@ function buildPaletteCommands() {
       subtitle: 'Reset zoom and focus to the full vault',
       keywords: 'reframe reset camera zoom center fit',
       shortcut: 'f',
-      run: () => {
-        clearFolderFocus({ resetCamera: false });
-        state.camera.yaw = 0.55;
-        state.camera.pitch = 0.22;
-        state.camera.frame(state.mode);
-        if (state.atlas && state.mode === 'atlas') state.atlas.fit();
-      },
+      run: resetCamera,
     },
     {
       kind: 'command',

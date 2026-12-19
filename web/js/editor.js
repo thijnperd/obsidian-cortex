@@ -1087,6 +1087,22 @@ export function initRovingToolbar(toolbarEl) {
   };
 }
 
+// All callers, including navigation, wait for the newest edit in this batch.
+export function createDraftWriter(read, write) {
+  let pending;
+  async function flush() {
+    let content;
+    do {
+      content = read();
+      await write(content);
+    } while (read() !== content);
+  }
+  return () => {
+    pending ??= flush().finally(() => { pending = null; });
+    return pending;
+  };
+}
+
 const SELECTION_BUBBLE_COMMANDS = [
   { cmd: 'bold', label: 'B', title: 'Bold' },
   { cmd: 'italic', label: 'I', title: 'Italic' },
@@ -1137,7 +1153,7 @@ export function attachSelectionBubble(container, getTextarea, onCommand) {
 
   container.appendChild(bubble);
 
-  let lastPointerX = null;
+  let pointer = null;
 
   function resolveTextarea() {
     const supplied = typeof getTextarea === 'function' ? getTextarea() : null;
@@ -1153,9 +1169,9 @@ export function attachSelectionBubble(container, getTextarea, onCommand) {
   }
 
   function positionBubble(ta) {
-    const hostRect = container.getBoundingClientRect?.();
-    const taRect = ta.getBoundingClientRect?.();
-    if (!hostRect || !taRect || (!hostRect.width && !taRect.width)) return;
+    const host = bubble.offsetParent || container;
+    const hostRect = host.getBoundingClientRect();
+    const taRect = ta.getBoundingClientRect();
 
     const beforeSelection = ta.value.slice(0, ta.selectionStart);
     const lineIndex = beforeSelection.split('\n').length - 1;
@@ -1163,21 +1179,15 @@ export function attachSelectionBubble(container, getTextarea, onCommand) {
     const lineHeight = Number.parseFloat(computed?.lineHeight || '') || 24;
     const paddingTop = Number.parseFloat(computed?.paddingTop || '') || 0;
 
-    const approxLineTop = taRect.top - hostRect.top + (container.scrollTop || 0)
-      + paddingTop + (lineIndex * lineHeight) - (ta.scrollTop || 0);
-
-    const bubbleWidth = bubble.offsetWidth || 216;
-    const bubbleHeight = bubble.offsetHeight || 38;
-    const anchorClientX = lastPointerX != null
-      ? Math.min(Math.max(lastPointerX, taRect.left + 16), taRect.right - 16)
-      : (taRect.left + taRect.right) / 2;
-    const rawLeft = anchorClientX - hostRect.left - (bubbleWidth / 2);
-    const maxLeft = Math.max(8, hostRect.width - bubbleWidth - 8);
-    const clampedLeft = Math.min(Math.max(8, rawLeft), maxLeft);
-    const clampedTop = Math.max(4, approxLineTop - bubbleHeight - 8);
-
-    bubble.style.left = `${Math.round(clampedLeft)}px`;
-    bubble.style.top = `${Math.round(clampedTop)}px`;
+    const canvas = container.closest('.notes-canvas') || container;
+    const bounds = canvas.getBoundingClientRect();
+    const x = pointer?.x ?? (taRect.left + taRect.right) / 2;
+    const y = pointer?.y ?? taRect.top + paddingTop + lineIndex * lineHeight - ta.scrollTop;
+    const left = Math.max(bounds.left + 4, Math.min(x - bubble.offsetWidth / 2, bounds.right - bubble.offsetWidth - 4));
+    const above = y - bubble.offsetHeight - lineHeight;
+    const top = above < bounds.top + 4 ? Math.max(bounds.top + 4, y + lineHeight) : above;
+    bubble.style.left = `${Math.round(left - hostRect.left + host.scrollLeft)}px`;
+    bubble.style.top = `${Math.round(top - hostRect.top + host.scrollTop)}px`;
   }
 
   function update() {
@@ -1188,7 +1198,7 @@ export function attachSelectionBubble(container, getTextarea, onCommand) {
     }
     const start = ta.selectionStart ?? 0;
     const end = ta.selectionEnd ?? 0;
-    if (start === end) {
+    if (start === end || !ta.value.slice(start, end).trim()) {
       hide();
       return;
     }
@@ -1198,17 +1208,20 @@ export function attachSelectionBubble(container, getTextarea, onCommand) {
   }
 
   const onMouseUp = (event) => {
-    lastPointerX = event.clientX ?? null;
+    if (event.target !== resolveTextarea()) return;
+    pointer = { x: event.clientX, y: event.clientY };
     update();
   };
-  const onKeyUp = () => {
-    lastPointerX = null;
+  const onKeyUp = (event) => {
+    pointer = null;
+    if (event.key === 'Escape') return;
     update();
   };
   const onSelect = () => update();
   const onSelectionChange = () => update();
   const onKeyDown = (event) => {
     if (event.key === 'Escape' && !bubble.hidden) {
+      event.stopPropagation();
       hide();
     }
   };
@@ -1222,6 +1235,7 @@ export function attachSelectionBubble(container, getTextarea, onCommand) {
   container.addEventListener('select', onSelect, true);
   container.addEventListener('keydown', onKeyDown, true);
   container.addEventListener('focusout', onFocusOut);
+  container.addEventListener('scroll', hide, true);
   document.addEventListener('selectionchange', onSelectionChange);
 
   return () => {
@@ -1230,6 +1244,7 @@ export function attachSelectionBubble(container, getTextarea, onCommand) {
     container.removeEventListener('select', onSelect, true);
     container.removeEventListener('keydown', onKeyDown, true);
     container.removeEventListener('focusout', onFocusOut);
+    container.removeEventListener('scroll', hide, true);
     document.removeEventListener('selectionchange', onSelectionChange);
     bubble.remove();
   };

@@ -235,8 +235,12 @@ void main() {
 
   vec3 middle = (da.xyz + db.xyz) * 0.5;
   float length3 = length(db.xyz - da.xyz);
-  vec3 outward = length(middle) > 0.0001 ? normalize(middle) : vec3(0.0, 1.0, 0.0);
-  vec3 universeControl = middle + outward * length3 * 0.14 + vec3(0.0, 0.0, length3 * 0.05);
+  // Galaxy View's radial bow with a perpendicular for diametrically opposed notes.
+  vec3 delta = db.xyz - da.xyz;
+  float span = length(delta.xz);
+  vec3 outward = length(middle) > 0.001 ? normalize(middle) :
+    (span > 0.000001 ? vec3(delta.z, 0.0, -delta.x) / span : vec3(1.,0.,0.));
+  vec3 universeControl = middle + outward * length3 * 0.25;
   // Inside the brain a tract arches around the midline instead of bowing out
   // of the surface: the control point swirls around Y, inside the lobe.
   vec3 swirl = normalize(cross(vec3(0.0, 1.0, 0.0), db.xyz - da.xyz) + vec3(0.0001, 0.0001, 0.0001));
@@ -395,13 +399,13 @@ uniform float uBrain;
 void main() {
   vec2 uv = vUv;
   // The brain is lit like a specimen on black, not like a nebula.
-  vec3 background = texture(uBackground, clamp(uv + uParallax * 0.03, 0.001, 0.999)).rgb * mix(1.0, 0.14, uBrain);
+  vec3 background = texture(uBackground, clamp(uv + uParallax * 0.03, 0.001, 0.999)).rgb * mix(0.32, 0.16, uBrain);
   vec3 scene = texture(uScene, uv).rgb;
   vec3 bloom = texture(uBloom, uv).rgb;
-  vec3 color = background + scene + bloom * mix(0.62, 0.82, uBrain);
+  vec3 color = background + scene + bloom * mix(0.43, 0.34, uBrain);
 
   // Gentle filmic curve keeps the hubs from clipping to white.
-  color = color / (color + vec3(0.74)) * 1.24;
+  color = color * 1.12 / (vec3(1.0) + color * .25);
   vec2 q = uv - 0.5;
   color *= 1.0 - dot(q, q) * 0.42;
 
@@ -421,9 +425,11 @@ uniform vec3 uEye;
 
 out vec3 vNormal;
 out vec3 vViewDir;
+out vec3 vPosition;
 
 void main() {
   vNormal = aNormal;
+  vPosition = aPosition;
   vViewDir = normalize(uEye - aPosition);
   gl_Position = uViewProj * vec4(aPosition, 1.0);
 }`;
@@ -433,6 +439,7 @@ precision highp float;
 
 in vec3 vNormal;
 in vec3 vViewDir;
+in vec3 vPosition;
 out vec4 fragColor;
 
 uniform float uOpacity;
@@ -440,12 +447,10 @@ uniform float uOpacity;
 void main() {
   vec3 normal = normalize(vNormal);
   float facing = abs(dot(normal, normalize(vViewDir)));
-  float fresnel = pow(1.0 - facing, 1.7);
-  // A raking light picks out the gyri; the rim marks the silhouette.
-  float diffuse = clamp(dot(normal, normalize(vec3(-0.5, 0.72, 0.48))), 0.0, 1.0);
-  // Deliberately thin: the cortex is the setting, the notes are the subject.
-  float alpha = (0.015 + 0.052 * diffuse + 0.135 * fresnel) * uOpacity;
-  vec3 pale = vec3(0.15, 0.21, 0.32) + vec3(0.12, 0.16, 0.21) * diffuse;
-  vec3 rim = vec3(0.78, 0.87, 1.0);
-  fragColor = vec4(mix(pale, rim, fresnel), alpha);
+  float rim = pow(1.0 - facing, 2.6);
+  float light = max(0.,dot(normal,normalize(vec3(.66,.85,.5))));
+  vec3 c = mix(vec3(.46,.29,.93), vec3(.12,.77,1.), smoothstep(-.4,.48,vPosition.z));
+  c = mix(c,vec3(.15,.91,.74),smoothstep(.02,.29,-vPosition.y-.36*vPosition.z));
+  float depth = .4+.6*smoothstep(-.29,.36,dot(vPosition,normalize(vViewDir)));
+  fragColor = vec4((c*(.05+.23*light+.62*rim)+vec3(.21,.32,.42)*pow(light,12.))*depth,uOpacity);
 }`;

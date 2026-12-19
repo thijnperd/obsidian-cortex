@@ -64,21 +64,30 @@ export function createTexture(gl, width, height, data = null) {
   return texture;
 }
 
-export function createTarget(gl, width, height) {
+export function createTarget(gl, width, height, withDepth = false) {
   const texture = createTexture(gl, width, height);
   const framebuffer = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  let depth = null;
+  if (withDepth) {
+    depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+  }
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   if (status !== gl.FRAMEBUFFER_COMPLETE) {
     throw new Error('could not create a render target');
   }
-  return { framebuffer, texture, width, height };
+  return { framebuffer, texture, depth, width, height };
 }
 
 export function destroyTarget(gl, target) {
   if (!target) return;
+  if (target.depth) gl.deleteRenderbuffer(target.depth);
   gl.deleteFramebuffer(target.framebuffer);
   gl.deleteTexture(target.texture);
 }

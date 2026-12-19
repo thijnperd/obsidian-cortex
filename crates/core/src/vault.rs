@@ -49,6 +49,7 @@ pub struct Note {
     /// Frontmatter `type`: `research`/`idea` means Cortex wrote this as a
     /// structure note. Other values are preserved but not classified.
     pub kind: Option<String>,
+    pub properties: BTreeMap<String, String>,
     /// Frontmatter `status`, normalised by the parser.
     pub status: Option<String>,
     /// Frontmatter `confidence`, normalised to a 0–100 percentage.
@@ -173,7 +174,27 @@ impl Vault {
             let mut tags = parsed.tags;
             tags.truncate(MAX_TAGS_PER_NOTE);
 
+            let mut properties = parsed.frontmatter.extra;
+            let book = parsed.frontmatter.kind.as_deref() == Some("book")
+                || tags.iter().any(|tag| tag.eq_ignore_ascii_case("book"));
+            properties.retain(|key, _| {
+                matches!(
+                    key.as_str(),
+                    "up" | "parent" | "prev" | "previous" | "next" | "down"
+                ) || (book
+                    && matches!(
+                        key.as_str(),
+                        "author" | "pages" | "page" | "progress" | "current_page"
+                    ))
+            });
+            if book {
+                properties.insert("type".into(), "book".into());
+                if let Some(status) = &parsed.frontmatter.status {
+                    properties.insert("status".into(), status.clone());
+                }
+            }
             notes.push(Note {
+                properties,
                 id: file.id.clone(),
                 file_name: file
                     .path

@@ -7,13 +7,13 @@
 :root {
   color-scheme: dark;
 
-  --bg: #08090c;
+  --bg: #080b11;
   --canvas-bg: #07080b;
-  --surface: #0f1116;
-  --surface-2: #161920;
+  --surface: #10141c;
+  --surface-2: #181e28;
   --surface-3: #1e222b;
   --surface-elevated: #14171e;
-  --line: #232731;
+  --line: #252c38;
   --line-subtle: rgba(255, 255, 255, 0.06);
   --line-strong: #373e4d;
 
@@ -76,6 +76,10 @@
   --notes-list-w: 272px;
   --notes-inspector-w: 296px;
   --left: 0px;
+  --reader: 0px;
+  --map-label: #e2e8f4;
+  --map-label-bg: rgb(7 13 24 / 78%);
+  --map-gold: #ffda9d;
   --panel-w: 460px;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 
@@ -236,11 +240,12 @@ kbd {
 }
 
 /* The 3D WebGL stage keeps its deep obsidian backdrop for star/fibre luminance. */
+body { --map-width: calc(100vw - var(--left) - var(--reader)); }
 #stage {
   position: fixed;
   top: var(--toolbar-h);
   left: var(--left);
-  width: calc(100vw - var(--left));
+  width: var(--map-width);
   height: calc(100svh - var(--toolbar-h) - var(--dock-h));
   display: block;
   background: var(--canvas-bg);
@@ -253,7 +258,7 @@ kbd {
   position: fixed;
   top: var(--toolbar-h);
   left: var(--left);
-  right: 0;
+  right: var(--reader);
   bottom: var(--dock-h);
   pointer-events: none;
   overflow: hidden;
@@ -349,6 +354,7 @@ kbd {
 }
 .vault-caret .icon { width: 13px; height: 13px; }
 .brand-mark {
+  color: var(--accent);
   width: 22px;
   height: 22px;
   border-radius: 5px;
@@ -384,12 +390,59 @@ kbd {
   transition: color 140ms var(--ease), background 140ms var(--ease);
 }
 .view-icon { display: none; }
+@media (min-width: 1030px) {
+  .view-icon { display: block; }
+  .views { background: transparent; border: 0; gap: var(--s1); }
+  .views .view { gap: var(--s2); padding: var(--s2) var(--s3); font-size: 13px; }
+}
 #mobile-more-btn { display: none; }
 .view:hover { color: var(--ink); }
 .view.is-active {
-  color: var(--ink);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+@media (min-width: 1025px) {
+  body:has(.panel:not([hidden])) { --reader: min(var(--panel-w), 48vw); }
+  body:not(.panel-expanded) .panel { width: var(--reader); }
+}
+.map-tools {
+  position: fixed;
+  inset: calc(var(--toolbar-h) + var(--s4)) calc(var(--reader) + var(--s4)) calc(var(--dock-h) + var(--s4)) calc(var(--left) + var(--s4));
+  z-index: 20;
+  pointer-events: none;
+  container-type: inline-size;
+}
+.map-tools > div {
+  display: flex;
+  position: absolute;
+  gap: var(--s1);
+  padding: var(--s1);
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+}
+.map-views { left: 50%; transform: translateX(-50%); }
+.map-views .view { padding: var(--s2) var(--s3); gap: var(--s2); border-radius: var(--r); }
+.map-tools .icon-button { width: 32px; height: 32px; }
+.map-motion { right: 0; }
+.map-lens { bottom: 0; right: 0; }
+.map-motion [aria-pressed=true] { color: var(--accent); }
+#map-pause[aria-pressed=false] path:last-child,
+#map-pause[aria-pressed=true] path:first-child,
+body.mode-atlas .map-motion, body.mode-atlas .map-lens,
+body.panel-expanded:has(.panel:not([hidden])) .map-tools { display: none; }
+body.mode-replay .map-lens { bottom: 60px; }
+@container (max-width: 710px) {
+  .map-views .view { flex-direction: column; padding: 6px; min-width: 51px; gap: 3px; font-size: 11px; }
+  .map-motion { top: 72px; flex-direction: column; }
+}
+@container (max-width: 310px) {
+  .map-tools .map-views { gap: 0; }
+  .map-views .view { min-width: 43px; padding: 5px 2px; font-size: 10px; }
 }
 
 .toolbar-actions {
@@ -578,10 +631,7 @@ kbd {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-body.mode-replay .canvas-status {
-  top: calc(var(--toolbar-h) + 14px);
-  bottom: auto;
-}
+body.mode-replay .canvas-status { display: none; }
 body.mode-notes .canvas-status,
 body.mode-bento .canvas-status,
 body.mode-decisions .canvas-status,
@@ -1933,13 +1983,13 @@ body.panel-expanded .panel-scroll {
 .timeline {
   position: fixed;
   bottom: var(--s4);
-  left: calc(var(--left) + (100vw - var(--left)) / 2);
+  left: calc(var(--left) + var(--map-width) / 2);
   transform: translateX(-50%);
   z-index: 22;
   display: flex;
   align-items: center;
   gap: var(--s3);
-  width: min(520px, calc(100vw - var(--left) - 32px));
+  width: min(520px, calc(var(--map-width) - 32px));
   padding: var(--s2) var(--s3);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -2296,28 +2346,25 @@ body.panel-expanded .panel-scroll {
 /* ---------- graph labels (always over dark WebGL canvas) ---------- */
 .star-label {
   position: absolute;
-  transform: translate(-50%, -150%);
-  font-size: 12px;
-  color: rgba(236, 239, 244, 0.8);
-  text-shadow: 0 1px 10px #000, 0 0 3px #000;
-  white-space: nowrap;
-  will-change: transform, opacity;
-}
-.galaxy-label {
-  appearance: none;
+  transform: translate(-50%, -145%);
   pointer-events: auto;
-  transform: translate(-50%, -50%);
-  padding: 2px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--r-sm);
-  background: rgba(8, 10, 16, 0.62);
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: rgba(241, 244, 249, 0.92);
-  text-shadow: 0 1px 4px #000, 0 0 10px #000;
+  padding: 3px 7px;
+  max-width: 158px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px var(--sans);
+  color: var(--map-label);
+  background: var(--map-label-bg);
+  border: 1px solid rgb(187 210 244 / 16%);
+  border-radius: var(--r);
   cursor: pointer;
+}
+.star-label.is-active, .star-label:hover { color: var(--map-gold); border-color: currentColor; }
+.galaxy-label {
+  transform: translate(-50%, -50%);
+  font-weight: 600;
+  letter-spacing: .03em;
 }
 .galaxy-label:hover {
   border-color: rgba(255, 217, 160, 0.6);
@@ -2334,7 +2381,7 @@ body.panel-expanded .panel-scroll {
 /* A section title is also a way back out: no hidden camera state. */
 .section-focus {
   position: fixed;
-  top: calc(var(--toolbar-h) + 12px);
+  top: calc(var(--toolbar-h) + 90px);
   left: calc(var(--left) + 12px);
   z-index: 22;
   display: flex;
@@ -2397,7 +2444,7 @@ body.panel-expanded .panel-scroll {
   position: fixed;
   top: var(--toolbar-h);
   left: var(--left);
-  width: calc(100vw - var(--left));
+  width: var(--map-width);
   height: calc(100svh - var(--toolbar-h) - var(--dock-h));
   display: block;
   cursor: grab;
@@ -2405,34 +2452,6 @@ body.panel-expanded .panel-scroll {
 }
 .atlas:active { cursor: grabbing; }
 .atlas:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; }
-
-/* The whole chrome is re-inked for Atlas; components stay token-driven. */
-body.mode-atlas {
-  --bg: #e9dcc0;
-  --surface: #f4ebd6;
-  --surface-2: #e9dcc0;
-  --surface-3: #dcc9a4;
-  --surface-elevated: #f8f1e0;
-  --line: #cbb890;
-  --line-subtle: rgba(47, 38, 24, 0.08);
-  --line-strong: #a88f66;
-  --ink: #2f2618;
-  --ink-2: #55452e;
-  --ink-3: #6f5c40;
-  --prose-ink: #3f3423;
-  --accent: #8c2f1f;
-  --accent-hover: #732517;
-  --accent-soft: rgba(140, 47, 31, 0.10);
-  --accent-line: rgba(140, 47, 31, 0.36);
-  --accent-ink: #fbf1dd;
-  --danger: #9c3320;
-  --danger-soft: rgba(156, 51, 32, 0.10);
-  --danger-line: rgba(156, 51, 32, 0.42);
-  --shadow-sm: 0 2px 8px rgba(47, 38, 24, 0.10);
-  --shadow-md: 0 12px 32px rgba(47, 38, 24, 0.16);
-  color-scheme: light;
-}
-body.mode-atlas .note-title { letter-spacing: 0; }
 
 /* ---------- bento (folders as boxes) ---------- */
 .bento {

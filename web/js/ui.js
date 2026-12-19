@@ -1691,10 +1691,18 @@ export function setCrumbs(text) {
 }
 
 export function setModeButtons(mode) {
+  const explore = document.getElementById('explore-button');
+  const maps = document.getElementById('map-tools');
   document.querySelectorAll('.view[data-mode]').forEach((button) => {
     const active = button.dataset.mode === mode;
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', String(active));
+    if (active) {
+      maps.hidden = !maps.contains(button);
+      if (!maps.hidden) explore.dataset.lastMap = mode;
+      explore.classList.toggle('is-active', !maps.hidden);
+      explore.setAttribute('aria-pressed', String(!maps.hidden));
+    }
   });
 }
 
