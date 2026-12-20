@@ -26,6 +26,8 @@ import {
   bookShelfItems,
   cleanDisplayPath,
   filterBooks,
+  incomingGraphEdges,
+  outgoingGraphLinks,
   parseNoteRefs,
   typedNavigation,
 } from '../web/js/ui.js';
@@ -534,6 +536,8 @@ test('rich Markdown helpers round-trip wikilinks, embeds, code and math blocks',
   const raw = '---\ntype: note\ntags: [a]\n---\n# Test\n\nLink [[Other Note|other]] and embed ![[diagram.png]] and `[[code]]`.\n\n$$\na^2 + b^2 = c^2\n$$\n';
   const { parts, editorMarkdown } = documentToRichInput(raw);
   assert.equal(parts.titleText, 'Test');
+  assert.match(editorMarkdown, /^# Test/);
+  assert.equal(richOutputToDocument(raw, editorMarkdown.replace('# Test', '# Revised')), raw.replace('# Test', '# Revised'));
   assert.match(editorMarkdown, /\[other\]\(wikilink:/);
   assert.match(editorMarkdown, /\[diagram\.png\]\(wikilink-embed:/);
   assert.match(editorMarkdown, /`\[\[code\]\]`/);
@@ -619,6 +623,38 @@ test('PDF mark helpers normalise, cite and append idempotently', () => {
   const again = appendCitation(empty.markdown, citationFor('Books/Some Paper.pdf', 4));
   assert.equal(again.added, false);
   assert.equal(again.markdown, empty.markdown);
+});
+
+test('graph link helpers resolve incoming and outgoing note ids without duplicates or cycles', () => {
+  const graph = {
+    nodes: [
+      { id: 'A', title: 'Alpha', folder: 'Inbox' },
+      { id: 'B', title: 'Beta', folder: 'Notes' },
+      { id: 'C', title: 'Gamma', folder: 'Notes' },
+    ],
+    edges: [
+      { source: 0, target: 1, weight: 2 },
+      { source: 0, target: 1, weight: 1 },
+      { source: 0, target: 0, weight: 1 },
+      { source: 0, target: 2, weight: 1 },
+      { source: 2, target: 0, weight: 3 },
+      { source: 1, target: 9, weight: 1 },
+    ],
+  };
+  assert.deepEqual(outgoingGraphLinks(graph, 'A').map((item) => item.id), ['B', 'C']);
+  assert.deepEqual(outgoingGraphLinks(graph, 'B'), []);
+  assert.deepEqual(outgoingGraphLinks(graph, 'missing'), []);
+  assert.deepEqual(outgoingGraphLinks(null, 'A'), []);
+  const incoming = incomingGraphEdges(graph);
+  assert.deepEqual(incoming.get(1).map((edge) => edge.source), [0, 0]);
+  assert.deepEqual(incoming.get(0).map((edge) => edge.source), [0, 2]);
+  assert.deepEqual(incoming.get(9).map((edge) => edge.source), [1]);
+  assert.deepEqual(incoming.get(2).map((edge) => edge.source), [0]);
+  const many = {
+    nodes: [{ id: 'root' }, ...Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, title: `N${i}`, folder: 'Notes' }))],
+    edges: Array.from({ length: 30 }, (_, i) => ({ source: 0, target: i + 1, weight: 1 })),
+  };
+  assert.equal(outgoingGraphLinks(many, 'root').length, 24);
 });
 
 test('Rho Galaxy layout is deterministic, bounded and gives each folder its own ring', () => {

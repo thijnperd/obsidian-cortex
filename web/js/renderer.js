@@ -733,8 +733,10 @@ export class Renderer {
     gl.uniform1f(loc(gl,p,'uTime'), this.time);
     gl.uniform1f(loc(gl,p,'uPixel'), this.dpr);
     gl.uniform1f(loc(gl,p,'uDistance'), mode === 'brain' ? 1.65 : 2.45);
+    gl.uniform1f(loc(gl,p,'uOrbital'), cacheKey === 'universe:rho' ? 1 : 0);
     const intensity = mode === 'brain' ? .64 * this.morph : 1 - this.morph;
-    gl.uniform1f(loc(gl,p,'uStrength'), intensity * (this.localNodes || this.focusIndex != null ? .38 : 1));
+    const focusStrength = cacheKey === 'universe:rho' ? .74 : .38;
+    gl.uniform1f(loc(gl,p,'uStrength'), intensity * (this.localNodes || this.focusIndex != null ? focusStrength : 1));
     gl.bindVertexArray(batch.vao);
     gl.drawArrays(gl.POINTS, 0, batch.count);
   }

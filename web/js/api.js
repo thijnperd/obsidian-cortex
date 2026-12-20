@@ -181,17 +181,17 @@ export async function about() {
 }
 
 /** The newest stable release; the server asks GitHub and caches the answer. */
-export async function updateInfo() {
-  const response = await fetch('./api/update', { cache: 'no-store' });
+export async function updateInfo(refresh = false) {
+  const response = await fetch(refresh ? './api/update?refresh=true' : './api/update', { cache: 'no-store' });
   return readJson(response);
 }
 
-/** Download, verify and run the Windows installer for the newest release. */
-export async function installUpdate() {
+/** The server resolves the platform asset and verifies it against the release. */
+export async function downloadUpdate(version, install = false) {
   const response = await fetch('./api/update', {
     method: 'POST',
     headers: WRITE_HEADERS,
-    body: '{}',
+    body: JSON.stringify({ version, install }),
   });
   return readJson(response);
 }

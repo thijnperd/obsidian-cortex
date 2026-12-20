@@ -139,12 +139,6 @@
 
         <div class="notes-toolbar-right">
           <span class="notes-save-status" id="notes-save-status">Saved</span>
-          <div class="notes-view-modes" id="notes-view-modes" role="group" aria-label="Note editor mode">
-            <button class="notes-mode-btn is-active" data-editor-mode="live" type="button" title="Live preview editor (Ctrl/⌘+E)">Live</button>
-            <button class="notes-mode-btn" data-editor-mode="edit" type="button" title="Direct source editor (Ctrl/⌘+E)">Source</button>
-            <button class="notes-mode-btn" data-editor-mode="read" type="button" title="Reading view (Ctrl/⌘+E)">Read</button>
-            <button class="notes-mode-btn notes-mode-split" data-editor-mode="split" type="button" title="Live side-by-side editor &amp; preview (Ctrl/⌘+E)">Split</button>
-          </div>
           <button class="icon-button" id="notes-pin-btn" type="button" title="Pin note (p)" aria-label="Pin note" aria-pressed="false">
             <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>
           </button>
@@ -235,7 +229,7 @@
       <button class="icon-button sidebar-toggle" id="sidebar-toggle" type="button" title="Toggle sidebar ([)" aria-label="Toggle sidebar" aria-expanded="true">
         <svg class="icon" aria-hidden="true"><use href="#i-sidebar"></use></svg>
       </button>
-      <svg class="icon brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3C6 2 4 5 4 8C1 10 1 14 4 16Q4 21 10 21ZM14 3C18 2 20 5 20 8C23 10 23 14 20 16Q20 21 14 21ZM4 8L7 10V14L4 16M20 8L17 10V14L20 16M10 12H14"/></svg>
+      <span class="brand-mark" aria-hidden="true"></span>
       <button class="vault-button" id="vault-button" type="button" title="Switch vault">
         <span class="vault-name" id="vault-title">Cortex</span>
         <span class="vault-path" id="vault-sub">no folder open</span>
@@ -442,109 +436,130 @@
   <div class="settings" id="settings" hidden>
     <div class="settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <header class="settings-head">
-        <h2 id="settings-title">Vault settings</h2>
+        <h2 id="settings-title"><span class="brand-mark" aria-hidden="true"></span>Cortex settings</h2>
         <button class="icon-button" id="settings-close" type="button" aria-label="Close settings"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
       </header>
-      <div class="settings-body">
-        <section class="settings-section">
-          <h3>Vault</h3>
-          <p class="settings-name" id="settings-name">—</p>
-          <p class="settings-path" id="settings-path"></p>
-          <p class="badge" id="settings-obsidian" hidden>Obsidian vault</p>
-          <div class="settings-actions">
-            <button class="btn" id="settings-reveal" type="button">Show in folder</button>
-          </div>
-        </section>
-
-        <section class="settings-section">
-          <h3>Appearance</h3>
-          <div class="choice-row" id="settings-theme" role="group" aria-label="Appearance">
-            <button class="choice" data-theme-choice="dark" type="button" aria-pressed="true">Dark</button>
-            <button class="choice" data-theme-choice="light" type="button" aria-pressed="false">Warm Light</button>
-            <button class="choice" data-theme-choice="system" type="button" aria-pressed="false" id="settings-theme-system">System</button>
-          </div>
-          <p class="field-help">Atlas keeps its cartographic parchment palette in both themes.</p>
-        </section>
-
-        <section class="settings-section">
-          <h3>Opens in</h3>
-          <div class="choice-row" id="settings-views" role="group" aria-label="Opening view">
-            <button class="choice" data-mode="notes" type="button" aria-pressed="false">Notes</button>
-            <button class="choice" data-mode="universe" type="button" aria-pressed="false">Galaxy</button>
-            <button class="choice" data-mode="orbits" type="button" aria-pressed="false">Orbits</button>
-            <button class="choice" data-mode="brain" type="button" aria-pressed="false">Brain</button>
-            <button class="choice" data-mode="replay" type="button" aria-pressed="false">Timeline</button>
-            <button class="choice" data-mode="atlas" type="button" aria-pressed="false">Atlas</button>
-            <button class="choice" data-mode="bento" type="button" aria-pressed="false">Library</button>
-            <button class="choice" data-mode="decisions" type="button" aria-pressed="false">Decisions</button>
-          </div>
-          <p class="field-help">Cortex remembers the view you last used in each vault.</p>
-        </section>
-
-        <section class="settings-section">
-          <h3>Explore</h3>
-          <p class="field-help">Star style for Galaxy, Brain and Timeline</p>
-          <div class="choice-row" id="settings-stars" role="group" aria-label="Star look">
-            <button class="choice" data-star-mode="glow" type="button" aria-pressed="true">Glow</button>
-            <button class="choice" data-star-mode="anime" type="button" aria-pressed="false">Anime impact</button>
-            <button class="choice" data-star-mode="dots" type="button" aria-pressed="false">Dots</button>
-          </div>
-          <p class="field-help">Galaxy look (Classic, Rho Network or Quasar):</p>
-          <div class="choice-row" id="settings-galaxy-look" role="group" aria-label="Galaxy look">
-            <button class="choice" data-galaxy-look="classic" type="button" aria-pressed="true">Classic</button>
-            <button class="choice" data-galaxy-look="rho" type="button" aria-pressed="false">Rho Network</button>
-            <button class="choice" data-galaxy-look="quasar" type="button" aria-pressed="false">Quasar</button>
-          </div>
-          <p class="field-help">Brain representation:</p>
-          <div class="choice-row" id="settings-brain-mode" role="group" aria-label="Brain mode">
-            <button class="choice" data-brain-mode="shell" type="button" aria-pressed="true">Cortical shell</button>
-            <button class="choice" data-brain-mode="notes" type="button" aria-pressed="false">Notes form brain</button>
-          </div>
-        </section>
-
-        <section class="settings-section">
-          <h3>Map</h3>
-          <label class="check"><input type="checkbox" id="settings-roads" checked /> Medieval roads, bridges &amp; mountain tunnels</label>
-          <label class="check"><input type="checkbox" id="settings-routes" checked /> Trade routes between countries</label>
-          <label class="check"><input type="checkbox" id="settings-biomes" checked /> Regional biomes</label>
-          <div class="choice-row biome-choices" id="settings-biome-list" role="group" aria-label="Biome layers">
-            <button class="choice" data-biome="forest" type="button" aria-pressed="true">Woodland</button>
-            <button class="choice" data-biome="highlands" type="button" aria-pressed="true">Highlands</button>
-            <button class="choice" data-biome="wastes" type="button" aria-pressed="true">Wastes</button>
-            <button class="choice" data-biome="wetlands" type="button" aria-pressed="true">Wetlands</button>
-            <button class="choice" data-biome="tundra" type="button" aria-pressed="true">Tundra</button>
-            <button class="choice" data-biome="steppe" type="button" aria-pressed="true">Steppe</button>
-          </div>
-        </section>
-
-        <section class="settings-section">
-          <h3>AI clients</h3>
-          <label class="check"><input type="checkbox" id="settings-agents" checked /> Let AI clients read and write this vault</label>
-          <p class="field-help" id="settings-agents-help"></p>
-          <div class="settings-actions">
-            <button class="btn" id="settings-mcp-test" type="button">Test connection</button>
-            <button class="btn" id="settings-mcp-config" type="button">Copy config</button>
-          </div>
-          <p class="field-help" id="settings-mcp-status">—</p>
-        </section>
-
-        <section class="settings-section">
-          <h3>Writes</h3>
-          <p class="field-help" id="settings-writes">Notes are written as plain Markdown in the folder.</p>
-        </section>
-
-        <section class="settings-section">
-          <h3>About</h3>
-          <p class="field-help" id="settings-about">—</p>
-          <label class="check" for="settings-auto-update">
-            <input type="checkbox" id="settings-auto-update" checked aria-describedby="settings-update-help" />
-            Check for updates automatically on launch
-          </label>
-          <p class="field-help" id="settings-update-help">Reads GitHub's public release feed once per launch. Turn off for strictly offline sessions, or start with <code>--offline</code>.</p>
-          <div class="settings-actions">
-            <button class="btn" id="settings-update" type="button">Check for updates</button>
-          </div>
-        </section>
+      <div class="prefs-layout">
+        <nav class="prefs-nav" aria-label="Settings categories">
+          <button type="button" data-settings-page="general" aria-controls="prefs-general"><svg class="icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>General</button>
+          <button type="button" data-settings-page="appearance" aria-controls="prefs-appearance"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg>Appearance</button>
+          <button type="button" data-settings-page="atlas" aria-controls="prefs-atlas"><svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>Atlas</button>
+          <button type="button" data-settings-page="access" aria-controls="prefs-access"><svg class="icon" aria-hidden="true"><use href="#i-network"></use></svg>AI access</button>
+          <button type="button" data-settings-page="updates" aria-controls="prefs-updates"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Updates</button>
+        </nav>
+        <div class="prefs-page" id="prefs-general" aria-labelledby="prefs-title-general" hidden>
+          <h2 id="prefs-title-general">General</h2>
+          <section class="settings-section">
+            <h3>Vault</h3>
+            <p class="settings-name" id="settings-name">—</p>
+            <p class="settings-path" id="settings-path"></p>
+            <p class="badge" id="settings-obsidian" hidden>Obsidian vault</p>
+            <div class="settings-actions">
+              <button class="btn" id="settings-reveal" type="button">Show in folder</button>
+            </div>
+          </section>
+          <section class="settings-section">
+            <h3>Opening view</h3>
+            <div class="choice-row" id="settings-views" role="group" aria-label="Opening view">
+              <button class="choice" data-mode="notes" type="button" aria-pressed="false">Notes</button>
+              <button class="choice" data-mode="universe" type="button" aria-pressed="false">Galaxy</button>
+              <button class="choice" data-mode="orbits" type="button" aria-pressed="false">Orbits</button>
+              <button class="choice" data-mode="brain" type="button" aria-pressed="false">Brain</button>
+              <button class="choice" data-mode="replay" type="button" aria-pressed="false">Timeline</button>
+              <button class="choice" data-mode="atlas" type="button" aria-pressed="false">Atlas</button>
+              <button class="choice" data-mode="bento" type="button" aria-pressed="false">Library</button>
+              <button class="choice" data-mode="decisions" type="button" aria-pressed="false">Decisions</button>
+            </div>
+            <p class="field-help">Cortex remembers the view you last used in each vault.</p>
+          </section>
+          <section class="settings-section">
+            <h3>Storage</h3>
+            <p class="field-help" id="settings-writes">Notes are written as plain Markdown in the folder.</p>
+          </section>
+        </div>
+        <div class="prefs-page" id="prefs-appearance" aria-labelledby="prefs-title-appearance" hidden>
+          <h2 id="prefs-title-appearance">Appearance</h2>
+          <section class="settings-section">
+            <h3>Theme</h3>
+            <div class="choice-row" id="settings-theme" role="group" aria-label="Theme">
+              <button class="choice" data-theme-choice="dark" type="button" aria-pressed="true">Dark</button>
+              <button class="choice" data-theme-choice="light" type="button" aria-pressed="false">Warm Light</button>
+              <button class="choice" data-theme-choice="system" type="button" aria-pressed="false" id="settings-theme-system">System</button>
+            </div>
+            <p class="field-help">Atlas keeps its cartographic parchment palette in both themes.</p>
+          </section>
+          <section class="settings-section">
+            <h3>Star style</h3>
+            <p class="field-help">Star style for Galaxy, Brain and Timeline</p>
+            <div class="choice-row" id="settings-stars" role="group" aria-label="Star look">
+              <button class="choice" data-star-mode="glow" type="button" aria-pressed="true">Glow</button>
+              <button class="choice" data-star-mode="anime" type="button" aria-pressed="false">Anime impact</button>
+              <button class="choice" data-star-mode="dots" type="button" aria-pressed="false">Dots</button>
+            </div>
+            <h3>Galaxy look</h3>
+            <div class="choice-row" id="settings-galaxy-look" role="group" aria-label="Galaxy look">
+              <button class="choice" data-galaxy-look="classic" type="button" aria-pressed="true">Classic</button>
+              <button class="choice" data-galaxy-look="rho" type="button" aria-pressed="false">Rho Network</button>
+              <button class="choice" data-galaxy-look="quasar" type="button" aria-pressed="false">Quasar</button>
+            </div>
+            <h3>Brain shape</h3>
+            <div class="choice-row" id="settings-brain-mode" role="group" aria-label="Brain mode">
+              <button class="choice" data-brain-mode="shell" type="button" aria-pressed="true">Cortical shell</button>
+              <button class="choice" data-brain-mode="notes" type="button" aria-pressed="false">Notes form brain</button>
+            </div>
+          </section>
+        </div>
+        <div class="prefs-page" id="prefs-atlas" aria-labelledby="prefs-title-atlas" hidden>
+          <h2 id="prefs-title-atlas">Atlas</h2>
+          <section class="settings-section">
+            <h3>Atlas layers</h3>
+            <label class="check"><input type="checkbox" id="settings-roads" checked /> Medieval roads, bridges &amp; mountain tunnels</label>
+            <label class="check"><input type="checkbox" id="settings-routes" checked /> Trade routes between countries</label>
+            <label class="check"><input type="checkbox" id="settings-biomes" checked /> Regional biomes</label>
+            <div class="choice-row biome-choices" id="settings-biome-list" role="group" aria-label="Biome layers">
+              <button class="choice" data-biome="forest" type="button" aria-pressed="true">Woodland</button>
+              <button class="choice" data-biome="highlands" type="button" aria-pressed="true">Highlands</button>
+              <button class="choice" data-biome="wastes" type="button" aria-pressed="true">Wastes</button>
+              <button class="choice" data-biome="wetlands" type="button" aria-pressed="true">Wetlands</button>
+              <button class="choice" data-biome="tundra" type="button" aria-pressed="true">Tundra</button>
+              <button class="choice" data-biome="steppe" type="button" aria-pressed="true">Steppe</button>
+            </div>
+          </section>
+        </div>
+        <div class="prefs-page" id="prefs-access" aria-labelledby="prefs-title-access" hidden>
+          <h2 id="prefs-title-access">AI access</h2>
+          <section class="settings-section">
+            <h3>AI clients</h3>
+            <label class="check"><input type="checkbox" id="settings-agents" /> Let AI clients read and write this vault</label>
+            <p class="field-help" id="settings-agents-help"></p>
+            <div class="settings-actions">
+              <button class="btn" id="settings-mcp-test" type="button">Test connection</button>
+              <button class="btn" id="settings-mcp-config" type="button">Copy config</button>
+            </div>
+            <p class="field-help" id="settings-mcp-status">—</p>
+          </section>
+        </div>
+        <div class="prefs-page" id="prefs-updates" aria-labelledby="prefs-title-updates" hidden>
+          <h2 id="prefs-title-updates">Updates</h2>
+          <section class="settings-section">
+            <h3>Installed version</h3>
+            <p class="field-help" id="settings-about">—</p>
+            <h3>GitHub releases</h3>
+            <p class="field-help" id="release-status" role="status"></p>
+            <progress id="release-progress" aria-label="Update progress" hidden></progress>
+            <div class="settings-actions">
+              <button class="btn btn-primary" id="release-download" type="button" hidden>Download</button>
+              <button class="btn btn-primary" id="release-install" type="button" hidden>Install and restart</button>
+              <button class="btn" id="settings-update" type="button">Check for updates</button>
+            </div>
+            <h3>Automatic checks</h3>
+            <label class="check" for="settings-auto-update">
+              <input type="checkbox" id="settings-auto-update" checked aria-describedby="settings-update-help" />
+              Check for updates automatically on launch
+            </label>
+            <p class="field-help" id="settings-update-help">Reads GitHub's public release feed once per launch. Turn off for strictly offline sessions, or start with <code>--offline</code>.</p>
+          </section>
+        </div>
       </div>
     </div>
   </div>
@@ -631,15 +646,10 @@
           <h3>Editor &amp; Markdown QoL</h3>
           <dl class="shortcut-list">
             <div><dt><code>[[</code></dt><dd>Live wikilink autocomplete popover</dd></div>
-            <div><dt><code>/</code></dt><dd>Notion-style slash command menu (<code>/table</code>, <code>/callout</code>, <code>/math</code>, <code>/tally</code>…)</dd></div>
-            <div><dt><kbd data-mod="E"></kbd></dt><dd>Cycle Read · Live Split · Source Edit mode</dd></div>
+            <div><dt><code>/</code></dt><dd>Notion-style slash command menu (<code>/table</code>, <code>/callout</code>, <code>/math</code>…)</dd></div>
+            <div><dt><kbd data-mod="E"></kbd></dt><dd>Focus the editor from a note preview</dd></div>
             <div><dt><kbd data-mod="S"></kbd></dt><dd>Save immediately (Notes Studio also auto-saves)</dd></div>
-            <div><dt><kbd data-mod="L"></kbd> / <kbd data-mod="↵"></kbd></dt><dd>Toggle task <code>- [ ]</code> or tally <code>☐/☑</code> on current line</dd></div>
-            <div><dt><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></dt><dd>Move current line up or down</dd></div>
-            <div><dt><kbd data-mod="⇧D"></kbd></dt><dd>Duplicate current line or selection</dd></div>
             <div><dt><kbd data-mod="B"></kbd> / <kbd data-mod="I"></kbd></dt><dd>Bold <code>**text**</code> / Italic <code>*text*</code></dd></div>
-            <div><dt><kbd data-mod="K"></kbd></dt><dd>Wrap selection in <code>[[Wikilink]]</code></dd></div>
-            <div><dt><kbd data-mod="1"></kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Toggle Heading 1, 2, or 3</dd></div>
             <div><dt>Paste URL</dt><dd>Pasting a URL over selected text creates <code>[text](url)</code></dd></div>
           </dl>
         </section>

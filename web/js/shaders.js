@@ -414,13 +414,13 @@ void main() {
   // Rho Network: black-and-white digital composite. Scene and bloom collapse
   // to silver, with a faint engineering grid and scanline texture behind them.
   if (uMono > 0.5) {
-    vec3 mono = scene + bloom * 0.34;
+    vec3 mono = scene + bloom * 0.51;
     float monoLum = dot(mono, vec3(0.2126, 0.7152, 0.0722));
     color = background + vec3(monoLum) * vec3(0.93, 0.96, 1.0);
     vec2 cell = uv * vec2(38.0, 24.0);
     vec2 gridUv = abs(fract(cell + 0.5) - 0.5);
-    float grid = smoothstep(0.04, 0.0, min(gridUv.x, gridUv.y));
-    color += vec3(0.62, 0.70, 0.80) * grid * 0.028;
+    float grid = 1.0 - smoothstep(0.0, 0.04, min(gridUv.x, gridUv.y));
+    color += vec3(0.62, 0.70, 0.80) * grid * 0.012;
     float scan = step(0.5, fract(uv.y * 96.0));
     color *= 0.965 + 0.035 * scan;
   }

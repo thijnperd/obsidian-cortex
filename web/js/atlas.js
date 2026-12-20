@@ -9,17 +9,17 @@
 // Everything is drawn on a 2D canvas in world units (0..WORLD) and then
 // transformed, so panning and zooming never re-layout anything.
 
+import { bakeRelief } from './atlas-relief.js';
 import { isOverview } from './scale.js';
 
 const WORLD = 1000;
 const EDGE = 108;
 const GOLDEN = 2.399963229728653;
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
 const INK = [52, 40, 24];
 const RUBRIC = [140, 47, 31];
-const RIVER = [72, 96, 112];
+const RIVER = [37, 97, 114];
 
 // Terrain grid. 132 cells across the world is enough for rivers to meander
 // and cheap enough to rebuild on every index (about 17k cells).
@@ -286,30 +286,25 @@ function centroid(poly) {
   return [x / poly.length, y / poly.length];
 }
 
-/** Sutherland–Hodgman clip against a half plane `keep(point) === true`. */
-function clipHalfPlane(poly, keep) {
+const COAST = Array.from({ length: 20 }, (_, i) => {
+  const angle = i * Math.PI / 10;
+  return [500 + 424 * Math.cos(angle) - 48 * Math.sin(angle), 500 + 390 * Math.sin(angle)];
+});
+
+/** Clip a convex polygon by signed distance to the power bisector. */
+function clipHalfPlane(poly, distance) {
   const out = [];
   for (let i = 0; i < poly.length; i++) {
     const current = poly[i];
     const next = poly[(i + 1) % poly.length];
-    const currentIn = keep(current);
-    const nextIn = keep(next);
-    if (currentIn) out.push(current);
-    if (currentIn !== nextIn) {
-      let lo = 0;
-      let hi = 1;
-      for (let step = 0; step < 18; step++) {
-        const t = (lo + hi) / 2;
-        const point = [
-          current[0] + (next[0] - current[0]) * t,
-          current[1] + (next[1] - current[1]) * t,
-        ];
-        if (keep(point) === currentIn) lo = t;
-        else hi = t;
-      }
+    const a = distance(current);
+    const b = distance(next);
+    if (a <= 0) out.push(current);
+    if ((a <= 0) !== (b <= 0)) {
+      const t = a / (a - b);
       out.push([
-        current[0] + (next[0] - current[0]) * lo,
-        current[1] + (next[1] - current[1]) * lo,
+        current[0] + (next[0] - current[0]) * t,
+        current[1] + (next[1] - current[1]) * t,
       ]);
     }
   }
@@ -317,7 +312,7 @@ function clipHalfPlane(poly, keep) {
 }
 
 /**
- * Power cell for one capital, clipped out of the map rectangle.
+ * Power cell for one capital, clipped out of the coastline.
  *
  * Plain Voronoi gives every folder the same patch of land, so a forty-note
  * folder and a four-hundred-note folder are drawn as equals. A power diagram
@@ -327,12 +322,9 @@ function clipHalfPlane(poly, keep) {
  * note count without giving up the campaign-map shape.
  */
 function powerCell(index, points) {
-  let poly = [
-    [EDGE, EDGE],
-    [WORLD - EDGE, EDGE],
-    [WORLD - EDGE, WORLD - EDGE],
-    [EDGE, WORLD - EDGE],
-  ];
+  // Clip against the same convex coast for every country so shared borders
+  // still coincide. The smaller bays and headlands come from roughOutline.
+  let poly = COAST;
   const origin = points[index];
   for (let other = 0; other < points.length; other++) {
     if (other === index) continue;
@@ -344,7 +336,7 @@ function powerCell(index, points) {
     const my = (origin.y + target.y) / 2;
     const shift = ((origin.weight || 0) - (target.weight || 0)) / 2;
 
-    poly = clipHalfPlane(poly, ([x, y]) => (x - mx) * nx + (y - my) * ny <= shift);
+    poly = clipHalfPlane(poly, ([x, y]) => (x - mx) * nx + (y - my) * ny - shift);
     if (poly.length === 0) break;
   }
   return poly;
@@ -362,10 +354,9 @@ function layoutCapitals(folders) {
   }
 
   const total = folders.reduce((sum, folder) => sum + Math.max(1, folder.count), 0);
-  // Cells tile the whole inner square, so that is the area budget. The radius
-  // is slightly smaller than the area-equivalent disc: discs leave gaps and the
+  // The radius is slightly smaller than the area-equivalent disc: discs leave gaps and the
   // power diagram fills them, while packing at 100% would force overlaps.
-  const land = inner * inner;
+  const land = Math.abs(polygonArea(COAST));
   const points = folders.map((folder, index) => {
     const area = (land * Math.max(1, folder.count)) / total;
     return {
@@ -406,11 +397,14 @@ function layoutCapitals(folders) {
         const distance = Math.hypot(dx, dy) || 1;
         const minimum = (a.radius + b.radius) * 0.93;
         if (distance < minimum) {
-          const push = ((minimum - distance) / distance) * 0.5;
-          a.x -= dx * push;
-          a.y -= dy * push;
-          b.x += dx * push;
-          b.y += dy * push;
+          // Give a larger country more inertia so a single small neighbour
+          // cannot push the capital halfway across the continent.
+          const push = (minimum - distance) / distance;
+          const share = b.area / (a.area + b.area);
+          a.x -= dx * push * share;
+          a.y -= dy * push * share;
+          b.x += dx * push * (1 - share);
+          b.y += dy * push * (1 - share);
         }
       }
     }
@@ -421,6 +415,14 @@ function layoutCapitals(folders) {
       point.x = clamp(point.x, inset, WORLD - inset);
       point.y = clamp(point.y, inset, WORLD - inset);
     }
+  }
+  // Keep every seed inside the hull, even for a tiny peripheral folder.
+  for (const point of points) {
+    const y = (point.y - 500) / 390;
+    const x = (point.x - 500 + 48 * y) / 424;
+    const factor = Math.max(1, Math.hypot(x, y) / 0.96);
+    point.x = 500 + (point.x - 500) / factor;
+    point.y = 500 + (point.y - 500) / factor;
   }
   return points;
 }
@@ -483,6 +485,7 @@ function roughSegment(a, b, depth, amplitude) {
   const nx = -(q[1] - p[1]);
   const ny = q[0] - p[0];
   const length = Math.hypot(nx, ny) || 1;
+  amplitude = Math.min(amplitude, length * 0.21);
   const amount = (noise2(p[0] + q[0], p[1] + q[1], depth * 17 + 3) - 0.5) * 2 * amplitude;
   const mid = [(a[0] + b[0]) / 2 + (nx / length) * amount, (a[1] + b[1]) / 2 + (ny / length) * amount];
   const rest = amplitude * 0.56;
@@ -681,6 +684,20 @@ function mulberry(seed) {
   };
 }
 
+function abbreviate(text, length) {
+  const chars = Array.from(text || '');
+  return chars.length <= length ? text : chars.slice(0, length - 1).join('') + '…';
+}
+
+function sameSet(a, b) {
+  if (a.size !== b.size) return false;
+  for (const value of a) if (!b.has(value)) return false;
+  return true;
+}
+
+const BIN = 32;
+const STRIDE = Math.ceil(WORLD / BIN);
+
 export class Atlas {
   constructor(canvas, handlers = {}) {
     this.canvas = canvas;
@@ -689,7 +706,6 @@ export class Atlas {
     this.graph = null;
     this.countries = [];
     this.places = [];
-    this.roadBands = [];
     this.roadSegments = [];
     this.bridges = [];
     this.tunnels = [];
@@ -716,7 +732,6 @@ export class Atlas {
     this.terrain = null;
     this.started = 0;
     this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.pointer = { down: false, moved: false, x: 0, y: 0, startX: 0, startY: 0, startView: null };
     this.showRoads = true;
     this.showRoutes = true;
     this.showBiomes = true;
@@ -743,10 +758,11 @@ export class Atlas {
 
   /* ---------- data ---------- */
 
-  setGraph(graph) {
-    const same = this.graph === graph;
+  setGraph(graph, hidden = this.hidden) {
+    if (this.graph === graph) return this.setHidden(hidden);
+    this.hidden = new Set(hidden);
     this.graph = graph;
-    if (same) return;
+    this.hover = null;
     this.worldDirty = true;
     this.build();
     this.dirty = true;
@@ -772,9 +788,14 @@ export class Atlas {
       const centre = cell.length ? centroid(cell) : [WORLD / 2, WORLD / 2];
       // Tuned weights can move a border past its own capital; a capital outside
       // its country would place that folder's notes in a neighbour.
-      const capital = cell.length && !pointInPoly(capitals[index].x, capitals[index].y, cell)
-        ? { x: centre[0], y: centre[1] }
-        : capitals[index];
+      // Large regions can extend well beyond their seed. Move the settlement
+      // centre inland so the towns use that space instead of hugging a corner.
+      const seed = capitals[index];
+      const weight = pointInPoly(seed.x, seed.y, cell) ? 0.32 : 0;
+      const capital = {
+        x: centre[0] + (seed.x - centre[0]) * weight,
+        y: centre[1] + (seed.y - centre[1]) * weight,
+      };
       // The cell decides membership; the roughened outline decides the coast.
       // Land is pulled in slightly so notes sit inside their own borders.
       const field = cell.map(([x, y]) => [
@@ -808,11 +829,8 @@ export class Atlas {
     this.countries.forEach((country, index) => {
       country.places = this.placeMembers(country, maxDegree);
       country.label = labelPoint(country);
-      const groups = clusterPoints(country.places, clusterRadius(country.count));
-      country.walls = this.overview ? [] : groups.map(wallPath).filter(Boolean);
-      groups.forEach((group, cluster) => {
-        for (const place of group) place.cluster = `${index}:${cluster}`;
-      });
+      country.walls = this.overview ? [] : clusterPoints(country.places, clusterRadius(country.count))
+        .map(wallPath).filter(Boolean);
       country.wilderness = wildernessPath(country.polygon, country.places, 100 + index * 17);
     });
 
@@ -826,17 +844,21 @@ export class Atlas {
       }
     });
     this.position = position;
+    this.indexPlaces();
+    this.chronicle = this.dateSpan();
+    this.terrain = null;
+    this.riverBands = [];
+    this.riverSegments = [];
+    this.lakes = [];
 
     // Rivers and biome marks depend on finished countries and place positions.
     this.buildTerrain();
 
-    this.namedCountries = [...this.countries]
-      .sort((a, b) => b.count - a.count)
-      .slice(0, this.overview ? 26 : this.countries.length);
+    this.namedCountries = [...this.countries].sort((a, b) => b.count - a.count);
     this.rankedPlaces = [...this.places]
-      .filter((place) => place.degree >= 4)
       .sort((a, b) => b.pagerank - a.pagerank);
 
+    this.hubs = this.rankedPlaces.filter((place) => place.degree >= 4);
     this.layoutRoads();
   }
 
@@ -853,8 +875,9 @@ export class Atlas {
       const x = clamp(centre[0] + Math.cos(angle) * reach, EDGE - 34, WORLD - EDGE + 34);
       const y = clamp(centre[1] + Math.sin(angle) * reach, EDGE - 34, WORLD - EDGE + 34);
       const radius = 6 + random() * 12;
+      if (pointInPoly(x, y, COAST)) return null;
       return smoothPath(roughOutline(blob(x, y, radius, index * 71 + slot * 13, 8), 2, radius * 0.4));
-    });
+    }).filter(Boolean);
   }
 
   /**
@@ -866,7 +889,6 @@ export class Atlas {
    * - Crossing a river builds a stone bridge; crossing a mountain bores a tunnel.
    */
   layoutRoads() {
-    this.roadBands = [];
     this.roadSegments = [];
     this.bridges = [];
     this.tunnels = [];
@@ -880,8 +902,9 @@ export class Atlas {
       return;
     }
 
-    // 1. Group nearby places (within 15px) in each country into town waypoints
+    // 1. Group nearby places in each country into town waypoints
     // so roads connect town-to-town rather than drawing micro-streets inside one village.
+    const townRadius = this.overview ? 21 : 15;
     const waypoints = [];
     const nodeToWaypoint = new Map();
     const countryWaypoints = this.countries.map(() => []);
@@ -897,7 +920,7 @@ export class Atlas {
         for (const wp of localWps) {
           const dx = wp.x - place.x;
           const dy = wp.y - place.y;
-          if (dx * dx + dy * dy < 225) {
+          if (dx * dx + dy * dy < townRadius * townRadius) {
             found = wp;
             break;
           }
@@ -975,7 +998,6 @@ export class Atlas {
       const wps = countryWaypoints[cIdx];
       if (!wps || wps.length < 2) return;
       const m = wps.length;
-      const adj = Array.from({ length: m }, () => []);
 
       // Gabriel condition: connect i and j if no other waypoint k in the country
       // sits deep inside the circle with diameter (i, j).
@@ -1000,41 +1022,37 @@ export class Atlas {
           }
           if (!blocked) {
             addRoadEdge(a.id, b.id, 1 + direct * 2, false);
-            adj[i].push(j);
-            adj[j].push(i);
           }
         }
       }
 
-      // Ensure single connected component via Prim's MST.
+      // Prim's tree. Only the newest waypoint can improve a remaining
+      // connection, so each pair is scored once. Keep the original tie order.
       const inTree = new Uint8Array(m);
-      inTree[0] = 1;
+      const cost = new Float64Array(m).fill(Infinity);
+      const parent = new Int32Array(m);
+      let last = 0;
       for (let step = 1; step < m; step += 1) {
-        let bestI = -1;
-        let bestJ = -1;
-        let bestScore = Infinity;
-        for (let i = 0; i < m; i += 1) {
-          if (!inTree[i]) continue;
-          for (let j = 0; j < m; j += 1) {
-            if (inTree[j]) continue;
-            const a = wps[i];
-            const b = wps[j];
-            const direct = wpPairLinks.get(pairKey(a.id, b.id)) || 0;
-            const dist = Math.hypot(a.x - b.x, a.y - b.y) / (1 + direct * 0.45);
-            if (dist < bestScore) {
-              bestScore = dist;
-              bestI = i;
-              bestJ = j;
-            }
-          }
-        }
-        if (bestI >= 0 && bestJ >= 0) {
-          inTree[bestJ] = 1;
-          const a = wps[bestI];
-          const b = wps[bestJ];
+        inTree[last] = 1;
+        const a = wps[last];
+        let best = -1;
+        for (let j = 0; j < m; j += 1) {
+          if (inTree[j]) continue;
+          const b = wps[j];
           const direct = wpPairLinks.get(pairKey(a.id, b.id)) || 0;
-          addRoadEdge(a.id, b.id, 1 + direct * 2, false);
+          const score = Math.hypot(a.x - b.x, a.y - b.y) / (1 + direct * 0.45);
+          if (score < cost[j] || (score === cost[j] && last < parent[j])) {
+            cost[j] = score;
+            parent[j] = last;
+          }
+          if (best < 0 || cost[j] < cost[best]
+              || (cost[j] === cost[best] && parent[j] < parent[best])) best = j;
         }
+        const from = wps[parent[best]].id;
+        const to = wps[best].id;
+        const direct = wpPairLinks.get(pairKey(from, to)) || 0;
+        addRoadEdge(from, to, 1 + direct * 2, false);
+        last = best;
       }
 
       // Route all intra-country note links through the local road network so trunk roads widen!
@@ -1183,7 +1201,22 @@ export class Atlas {
 
     // 4. Build road polylines, detect Mountain Tunnels and River Bridges!
     const mountains = this.terrain?.mountains || [];
-    const rivers = this.riverSegments || [];
+    // River polylines have many tiny segments. Only test intersections
+    // within tiles touched by each road, keeping river order for duplicates.
+    const riverBins = new Map();
+    const tiles = (minX, minY, maxX, maxY, visit) => {
+      for (let y = Math.floor(minY / BIN); y <= Math.floor(maxY / BIN); y++) {
+        for (let x = Math.floor(minX / BIN); x <= Math.floor(maxX / BIN); x++) {
+          visit(y * STRIDE + x);
+        }
+      }
+    };
+    this.riverSegments.forEach((river, index) => {
+      tiles(river.minX, river.minY, river.maxX, river.maxY, (key) => {
+        if (!riverBins.has(key)) riverBins.set(key, []);
+        riverBins.get(key).push(index);
+      });
+    });
 
     const roadList = [...roadEdges.values()].sort((a, b) => a.links - b.links);
     for (const road of roadList) {
@@ -1280,8 +1313,13 @@ export class Atlas {
           const minY = Math.min(ay, by) - 2;
           const maxY = Math.max(ay, by) + 2;
 
-          for (let r = 0; r < rivers.length; r += 1) {
-            const rv = rivers[r];
+          const nearby = new Set();
+          tiles(minX, minY, maxX, maxY, (key) => {
+            const bin = riverBins.get(key);
+            if (bin) for (const index of bin) nearby.add(index);
+          });
+          for (const r of [...nearby].sort((a, b) => a - b)) {
+            const rv = this.riverSegments[r];
             if (rv.maxX < minX || rv.minX > maxX || rv.maxY < minY || rv.minY > maxY) continue;
             const hit = segmentIntersection(ax, ay, bx, by, rv.ax, rv.ay, rv.bx, rv.by);
             if (!hit) continue;
@@ -1440,18 +1478,6 @@ export class Atlas {
       };
     });
 
-    // Springs along real links within the same town, so each town stays a
-    // distinct village instead of collapsing all villages back into one ball.
-    const local = new Map();
-    members.forEach((nodeIndex, slot) => local.set(nodeIndex, slot));
-    const springs = [];
-    for (const edge of this.graph.edges) {
-      const a = local.get(edge.source);
-      const b = local.get(edge.target);
-      if (a === undefined || b === undefined || a === b) continue;
-      if (points[a].town === points[b].town) springs.push([a, b]);
-    }
-
     const density = count > 800 ? 0.3 : count > 240 ? 0.42 : count > 120 ? 0.58 : 1;
     const finish = () => points.map((point) => {
       const node = this.graph.nodes[point.index];
@@ -1481,6 +1507,18 @@ export class Atlas {
       return finish();
     }
 
+    // Springs along real links within the same town, so each town stays a
+    // distinct village instead of collapsing all villages back into one ball.
+    const local = new Map();
+    members.forEach((nodeIndex, slot) => local.set(nodeIndex, slot));
+    const springs = [];
+    for (const edge of this.graph.edges) {
+      const a = local.get(edge.source);
+      const b = local.get(edge.target);
+      if (a === undefined || b === undefined || a === b) continue;
+      if (points[a].town === points[b].town) springs.push([a, b]);
+    }
+
     const spacing = clamp(18 - Math.log2(count + 2) * 1.8, 8, 16);
     for (let step = 0; step < 65; step++) {
       for (let i = 0; i < count; i++) {
@@ -1489,13 +1527,14 @@ export class Atlas {
           const b = points[j];
           let dx = b.x - a.x;
           let dy = b.y - a.y;
+          const minSep = a.town === b.town ? spacing : spacing * 1.45;
+          if (dx * dx + dy * dy >= minSep * minSep) continue;
           let distance = Math.hypot(dx, dy);
           if (distance < 1e-3) {
             dx = 0.01 * (i + 1);
             dy = 0.01;
             distance = Math.hypot(dx, dy);
           }
-          const minSep = a.town === b.town ? spacing : spacing * 1.45;
           if (distance < minSep) {
             const push = ((minSep - distance) / distance) * 0.5;
             a.x -= dx * push;
@@ -1656,12 +1695,13 @@ export class Atlas {
     const visited = new Uint8Array(total);
     const heap = new MinHeap();
     for (let index = 0; index < total; index += 1) {
-      if (!land[index]) heap.push(0, index);
+      if (!land[index]) {
+        visited[index] = 1;
+        heap.push(0, index);
+      }
     }
     while (heap.size) {
       const id = heap.pop();
-      if (visited[id]) continue;
-      visited[id] = 1;
       const gx = id % n;
       const gy = Math.floor(id / n);
       for (const [dx, dy] of around) {
@@ -1670,6 +1710,9 @@ export class Atlas {
         if (x < 0 || y < 0 || x >= n || y >= n) continue;
         const next = y * n + x;
         if (!land[next] || visited[next]) continue;
+        // The lowest spill point reaches this cell first. Mark on enqueue
+        // to avoid duplicate heap entries and higher neighbours raising it.
+        visited[next] = 1;
         filled[next] = Math.max(filled[next], filled[id] + 0.0006);
         heap.push(filled[next], next);
       }
@@ -1814,7 +1857,17 @@ export class Atlas {
     this.riverSegments = riverSegments;
     this.lakes = lakes;
     this.terrain = { land, owner, elev: filled, mountains: [], forests: [] };
-    this.terrain.relief = this.buildRelief(filled, land);
+    if (!this.reliefCanvas) {
+      this.reliefCanvas = document.createElement('canvas');
+      this.reliefCanvas.width = this.reliefCanvas.height = GRID * 5;
+    }
+    try {
+      this.terrain.relief = bakeRelief(this.reliefCanvas, filled, GRID);
+    } catch (error) {
+      console.warn('Using Canvas hillshade', error);
+    }
+    this.terrain.gpu = !!this.terrain.relief;
+    this.terrain.relief ??= this.buildRelief(filled, land);
     this.terrain.contours = this.buildContours(filled, land);
     this.buildTerrainMarks();
   }
@@ -1879,8 +1932,8 @@ export class Atlas {
           const v01 = filled[id + n];
           const v11 = filled[id + n + 1];
           if (level < Math.min(v00, v10, v01, v11) || level > Math.max(v00, v10, v01, v11)) continue;
-          const x0 = gx * CELL;
-          const y0 = gy * CELL;
+          const x0 = (gx + 0.5) * CELL;
+          const y0 = (gy + 0.5) * CELL;
           const points = [];
           if ((v00 < level) !== (v10 < level)) points.push([x0 + levelAt(v00, v10, level) * CELL, y0]);
           if ((v10 < level) !== (v11 < level)) points.push([x0 + CELL, y0 + levelAt(v10, v11, level) * CELL]);
@@ -1910,13 +1963,12 @@ export class Atlas {
       country.mesas = [];
       country.marshes = [];
     }
-    const places = this.places;
-    const placeCount = places.length;
     const nearPlace = (x, y) => {
-      for (let i = 0; i < placeCount; i += 1) {
-        const dx = places[i].x - x;
-        const dy = places[i].y - y;
-        if (dx * dx + dy * dy < 576) return true;
+      for (let row = Math.floor((y - 24) / BIN); row <= Math.floor((y + 24) / BIN); row++) {
+        for (let col = Math.floor((x - 24) / BIN); col <= Math.floor((x + 24) / BIN); col++) {
+          const bin = this.bins.get(row * STRIDE + col);
+          if (bin?.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 576)) return true;
+        }
       }
       return false;
     };
@@ -2025,7 +2077,7 @@ export class Atlas {
     const { ctx } = this;
     ctx.save();
     ctx.clip(clipPath);
-    ctx.globalAlpha = 0.24;
+    ctx.globalAlpha = this.terrain.gpu ? 1 : 0.24;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(relief, 0, 0, WORLD, WORLD);
     const contours = this.terrain.contours;
@@ -2214,32 +2266,44 @@ export class Atlas {
   }
 
   setHidden(hidden) {
-    this.hidden = hidden instanceof Set ? hidden : new Set(hidden || []);
+    const next = new Set(hidden);
+    if (sameSet(this.hidden, next)) return;
+    this.hidden = next;
+    if (this.hover != null && next.has(this.position?.get(this.hover)?.folder)) {
+      this.hover = null;
+      this.handlers.onHover?.(null, 0, 0);
+      this.canvas.style.cursor = 'grab';
+    }
     if (this.position) this.layoutRoads();
     this.worldDirty = true;
     this.dirty = true;
   }
 
   setRoads(show) {
+    if (this.showRoads === Boolean(show)) return;
     this.showRoads = Boolean(show);
     this.worldDirty = true;
     this.dirty = true;
   }
 
   setRoutes(show) {
+    if (this.showRoutes === Boolean(show)) return;
     this.showRoutes = Boolean(show);
     this.worldDirty = true;
     this.dirty = true;
   }
 
   setBiomes(show) {
+    if (this.showBiomes === Boolean(show)) return;
     this.showBiomes = Boolean(show);
     this.worldDirty = true;
     this.dirty = true;
   }
 
   setDisabledBiomes(disabled) {
-    this.disabledBiomes = disabled instanceof Set ? disabled : new Set(disabled || []);
+    const next = new Set(disabled);
+    if (sameSet(this.disabledBiomes, next)) return;
+    this.disabledBiomes = next;
     this.worldDirty = true;
     this.dirty = true;
   }
@@ -2251,7 +2315,9 @@ export class Atlas {
   }
 
   setSelection(indices) {
-    this.selection = indices instanceof Set ? indices : new Set(indices || []);
+    const next = new Set(indices);
+    if (sameSet(this.selection, next)) return;
+    this.selection = next;
     this.dirty = true;
   }
 
@@ -2282,7 +2348,15 @@ export class Atlas {
   }
 
   reset() {
+    this.zoomTarget = null;
     this.view = { x: 0, y: 0, k: 1 };
+    this.dirty = true;
+  }
+
+  zoom(factor, sx = this.width / 2, sy = this.height / 2) {
+    if (this.reduced) return this.zoomAt(factor, sx, sy);
+    const k = clamp((this.zoomTarget?.k ?? this.view.k) * factor, 0.65, 6);
+    this.zoomTarget = { k, sx, sy, last: this.zoomTarget?.last };
     this.dirty = true;
   }
 
@@ -2297,6 +2371,7 @@ export class Atlas {
   }
 
   centreOn(index) {
+    this.zoomTarget = null;
     const place = this.position?.get(index);
     if (!place) return;
     const scale = this.scale();
@@ -2308,30 +2383,56 @@ export class Atlas {
   /* ---------- input ---------- */
 
   bind() {
+    const fingers = new Map();
+    let start;
+    let moved = false;
+    const gesture = () => {
+      const [a, b = a] = fingers.values();
+      return {
+        x: (a.clientX + b.clientX) / 2,
+        y: (a.clientY + b.clientY) / 2,
+        distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+        view: { ...this.view },
+      };
+    };
+    const clearHover = () => {
+      if (this.hover == null) return;
+      this.hover = null;
+      this.dirty = true;
+      this.handlers.onHover?.(null, 0, 0);
+    };
     this.canvas.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      this.pointer.down = true;
-      this.pointer.moved = false;
-      this.pointer.startX = event.clientX;
-      this.pointer.startY = event.clientY;
-      this.pointer.x = event.clientX;
-      this.pointer.y = event.clientY;
-      this.pointer.startView = { ...this.view };
+      if (event.button !== 0 || fingers.size >= 2) return;
+      this.zoomTarget = null;
+      fingers.set(event.pointerId, event);
+      moved = fingers.size > 1;
+      start = gesture();
       try {
         this.canvas.setPointerCapture(event.pointerId);
       } catch {
-        // The pointer can already be gone (or synthetic); dragging still works.
+        // The pointer can already be gone (or synthetic).
       }
-      this.canvas.focus();
+      this.canvas.focus({ preventScroll: true });
     });
 
     this.canvas.addEventListener('pointermove', (event) => {
-      if (this.pointer.down) {
-        const dx = event.clientX - this.pointer.startX;
-        const dy = event.clientY - this.pointer.startY;
-        if (Math.abs(dx) + Math.abs(dy) > 3) this.pointer.moved = true;
-        this.view.x = this.pointer.startView.x + dx;
-        this.view.y = this.pointer.startView.y + dy;
+      if (fingers.size) {
+        if (!fingers.has(event.pointerId)) return;
+        fingers.set(event.pointerId, event);
+        const current = gesture();
+        const dx = current.x - start.x;
+        const dy = current.y - start.y;
+        if (!moved && Math.abs(dx) + Math.abs(dy) <= 3) return;
+        moved = true;
+        clearHover();
+        this.canvas.style.cursor = 'grabbing';
+        this.view = { ...start.view };
+        if (fingers.size === 2) {
+          const bounds = this.canvas.getBoundingClientRect();
+          this.zoomAt(current.distance / start.distance, start.x - bounds.left, start.y - bounds.top);
+        }
+        this.view.x += dx;
+        this.view.y += dy;
         this.dirty = true;
         return;
       }
@@ -2347,9 +2448,13 @@ export class Atlas {
     });
 
     const finish = (event) => {
-      if (!this.pointer.down) return;
-      this.pointer.down = false;
-      if (this.pointer.moved) return;
+      if (!fingers.delete(event.pointerId)) return;
+      if (fingers.size) {
+        start = gesture();
+        return;
+      }
+      this.canvas.style.cursor = this.hover == null ? 'grab' : 'pointer';
+      if (moved || event.type !== 'pointerup') return;
       const rect = this.canvas.getBoundingClientRect();
       const place = this.pick(event.clientX - rect.left, event.clientY - rect.top);
       if (place) {
@@ -2360,24 +2465,20 @@ export class Atlas {
       }
     };
     this.canvas.addEventListener('pointerup', finish);
-    this.canvas.addEventListener('pointercancel', () => {
-      this.pointer.down = false;
-    });
-    this.canvas.addEventListener('pointerleave', () => {
-      if (this.hover != null) {
-        this.hover = null;
-        this.dirty = true;
-      }
-      this.handlers.onHover?.(null, 0, 0);
-    });
+    this.canvas.addEventListener('pointercancel', finish);
+    this.canvas.addEventListener('lostpointercapture', finish);
+    this.canvas.addEventListener('pointerleave', clearHover);
 
     this.canvas.addEventListener(
       'wheel',
       (event) => {
         event.preventDefault();
+        if (fingers.size) return;
+        clearHover();
         const rect = this.canvas.getBoundingClientRect();
-        const factor = Math.exp(-event.deltaY * 0.0015);
-        this.zoomAt(factor, event.clientX - rect.left, event.clientY - rect.top);
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.height : 1;
+        const factor = Math.exp(-event.deltaY * unit * 0.0015);
+        this.zoom(factor, event.clientX - rect.left, event.clientY - rect.top);
       },
       { passive: false },
     );
@@ -2389,9 +2490,9 @@ export class Atlas {
       else if (event.key === 'ArrowUp') this.view.y += step;
       else if (event.key === 'ArrowDown') this.view.y -= step;
       else if (event.key === '+' || event.key === '=') {
-        this.zoomAt(1.18, this.width / 2, this.height / 2);
+        this.zoom(1.18);
       } else if (event.key === '-' || event.key === '_') {
-        this.zoomAt(1 / 1.18, this.width / 2, this.height / 2);
+        this.zoom(1 / 1.18);
       } else if (event.key === '0') this.reset();
       else if (event.key === 'Enter' && this.hover != null) {
         this.handlers.onSelect?.(this.hover, false);
@@ -2404,22 +2505,38 @@ export class Atlas {
     });
   }
 
+  indexPlaces() {
+    this.bins = new Map();
+    this.pickRadius = 0;
+    for (const place of this.places) {
+      const key = Math.floor(place.y / BIN) * STRIDE + Math.floor(place.x / BIN);
+      if (!this.bins.has(key)) this.bins.set(key, []);
+      this.bins.get(key).push(place);
+      this.pickRadius = Math.max(this.pickRadius, 9 + place.r);
+    }
+  }
+
   pick(sx, sy) {
-    if (!this.position) return null;
+    if (!this.bins) return null;
     const scale = this.scale();
-    const ox = this.width / 2 + this.view.x - (WORLD / 2) * scale;
-    const oy = this.height / 2 + this.view.y - (WORLD / 2) * scale;
+    const [x, y] = this.toWorld(sx, sy);
+    const reach = this.pickRadius / scale;
+    const x0 = Math.max(0, Math.floor((x - reach) / BIN));
+    const x1 = Math.min(STRIDE - 1, Math.floor((x + reach) / BIN));
+    const y0 = Math.max(0, Math.floor((y - reach) / BIN));
+    const y1 = Math.min(STRIDE - 1, Math.floor((y + reach) / BIN));
     let best = null;
     let bestD2 = Infinity;
-    for (let i = 0; i < this.places.length; i += 1) {
-      const place = this.places[i];
-      const dx = place.x * scale + ox - sx;
-      const dy = place.y * scale + oy - sy;
-      const d2 = dx * dx + dy * dy;
-      const r = 9 + place.r;
-      if (d2 < r * r && d2 < bestD2) {
-        bestD2 = d2;
-        best = place;
+    for (let row = y0; row <= y1; row++) {
+      for (let col = x0; col <= x1; col++) {
+        const bin = this.bins.get(row * STRIDE + col);
+        if (!bin) continue;
+        for (const place of bin) {
+          const d2 = ((place.x - x) ** 2 + (place.y - y) ** 2) * scale ** 2;
+          if (d2 >= (9 + place.r) ** 2 || d2 >= bestD2 || this.hidden.has(place.folder)) continue;
+          bestD2 = d2;
+          best = place;
+        }
       }
     }
     return best;
@@ -2445,9 +2562,21 @@ export class Atlas {
     if (!this.width) this.resize();
     if (!this.dirty) return;
     if (!this.started) this.started = now;
+    const target = this.zoomTarget;
+    if (target) {
+      const dt = target.last == null ? 16 : now - target.last;
+      target.last = now;
+      const delta = Math.log(target.k / this.view.k);
+      if (Math.abs(delta) < 0.001) {
+        this.zoomAt(target.k / this.view.k, target.sx, target.sy);
+        this.zoomTarget = null;
+      } else {
+        this.zoomAt(Math.exp(delta * (1 - Math.exp(-dt / 52))), target.sx, target.sy);
+      }
+    }
     this.draw(now);
     const fade = this.reduced ? 1 : clamp((now - this.started) / 320, 0, 1);
-    this.dirty = fade < 1;
+    this.dirty = fade < 1 || !!this.zoomTarget;
   }
 
   ensurePaperLayer() {
@@ -2467,16 +2596,16 @@ export class Atlas {
 
     const pctx = this.paperCanvas.getContext('2d');
     pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    pctx.fillStyle = '#efe3c8';
+    pctx.fillStyle = '#71aeb6';
     pctx.fillRect(0, 0, width, height);
     if (this.paper && this.paper.complete && this.paper.naturalWidth) {
       const scale = Math.max(width / this.paper.naturalWidth, height / this.paper.naturalHeight);
       const w = this.paper.naturalWidth * scale;
       const h = this.paper.naturalHeight * scale;
-      pctx.globalAlpha = 0.9;
+      pctx.globalAlpha = 0.26;
       pctx.drawImage(this.paper, (width - w) / 2, (height - h) / 2, w, h);
       pctx.globalAlpha = 1;
-      pctx.fillStyle = 'rgba(247, 238, 216, 0.34)';
+      pctx.fillStyle = 'rgba(230, 243, 220, 0.18)';
       pctx.fillRect(0, 0, width, height);
     }
     if (!this.fibres) this.fibres = this.makeFibres();
@@ -2489,6 +2618,26 @@ export class Atlas {
       pctx.fillRect(0, 0, width, height);
       pctx.globalAlpha = 1;
     }
+    // Fine engraved water lines with a wider chart grid on the paper.
+    pctx.lineWidth = 0.65;
+    pctx.strokeStyle = 'rgba(29, 82, 90, 0.14)';
+    pctx.beginPath();
+    for (let y = height / 2 % 5; y < height; y += 5) {
+      pctx.moveTo(0, y);
+      pctx.lineTo(width, y);
+    }
+    pctx.stroke();
+    pctx.strokeStyle = 'rgba(29, 72, 80, 0.21)';
+    pctx.beginPath();
+    for (let x = width / 2 % 100; x < width; x += 100) {
+      pctx.moveTo(x, 0);
+      pctx.lineTo(x, height);
+    }
+    for (let y = height / 2 % 100; y < height; y += 100) {
+      pctx.moveTo(0, y);
+      pctx.lineTo(width, y);
+    }
+    pctx.stroke();
     const vignette = pctx.createRadialGradient(
       width / 2,
       height / 2,
@@ -2498,7 +2647,7 @@ export class Atlas {
       Math.max(width, height) * 0.74,
     );
     vignette.addColorStop(0, 'rgba(92, 66, 34, 0)');
-    vignette.addColorStop(1, 'rgba(92, 66, 34, 0.26)');
+    vignette.addColorStop(1, 'rgba(14, 53, 65, 0.32)');
     pctx.fillStyle = vignette;
     pctx.fillRect(0, 0, width, height);
   }
@@ -2542,7 +2691,6 @@ export class Atlas {
     this.ensureWorldLayer();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
     ctx.drawImage(this.paperCanvas, 0, 0, width, height);
 
     const fade = this.reduced ? 1 : clamp((now - this.started) / 320, 0, 1);
@@ -2594,25 +2742,29 @@ export class Atlas {
     return canvas;
   }
 
-  /** Sea wash: a fine horizontal ruling, the way engraved charts read water. */
+  // Print the shallows behind an opaque land mask. Interior borders vanish
+  // under the mask, leaving thin soundings around the coast and islets.
   drawSea() {
     const { ctx } = this;
-    const inset = EDGE - 28;
-    const size = WORLD - inset * 2;
-    ctx.save();
-    ctx.fillStyle = 'rgba(92, 122, 124, 0.22)';
-    ctx.fillRect(inset, inset, size, size);
-    ctx.strokeStyle = 'rgba(64, 92, 92, 0.2)';
-    ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    for (let y = inset + 3; y < WORLD - inset; y += 4.5) {
-      ctx.moveTo(inset, y);
-      ctx.lineTo(WORLD - inset, y);
+    const coast = new Path2D();
+    for (const country of this.countries) {
+      if (country.path) coast.addPath(country.path);
+      if (!this.hidden.has(country.name)) {
+        for (const island of country.islets) coast.addPath(island);
+      }
     }
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(58, 78, 78, 0.32)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(inset + 1.5, inset + 1.5, size - 3, size - 3);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (const width of [46, 28, 14, 6]) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = 'rgba(38, 91, 94, 0.35)';
+      ctx.stroke(coast);
+      ctx.lineWidth = width - 1.8;
+      ctx.strokeStyle = 'rgba(226, 242, 211, 0.48)';
+      ctx.stroke(coast);
+    }
+    ctx.fillStyle = '#f6e8c3';
+    ctx.fill(coast);
     ctx.restore();
   }
 
@@ -2648,7 +2800,7 @@ export class Atlas {
       const fillRgb = biomeActive && country.biomeDef ? country.biomeDef.wash : country.ink;
       const hatchRgb = biomeActive && country.biomeDef ? country.biomeDef.ink : country.ink;
       ctx.save();
-      ctx.fillStyle = rgba(fillRgb, dim ? 0.06 : (biomeActive ? 0.44 : 0.36));
+      ctx.fillStyle = rgba(fillRgb, dim ? 0.06 : (biomeActive ? 0.34 : 0.32));
       ctx.fill(country.path);
 
       if (!dim) {
@@ -2724,7 +2876,7 @@ export class Atlas {
       }
 
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = rgba(INK, dim ? 0.16 : 0.3);
+      ctx.strokeStyle = rgba(INK, dim ? 0.12 : 0.21);
       ctx.lineWidth = 4.2;
       ctx.stroke(country.path);
       ctx.strokeStyle = rgba(INK, dim ? 0.3 : 0.86);
@@ -2814,7 +2966,7 @@ export class Atlas {
       // Pale clearing halo so roads cut cleanly through hatching and grass tufts.
       ctx.strokeStyle = 'rgba(244, 234, 210, 0.76)';
       for (const seg of this.roadSegments) {
-        ctx.lineWidth = seg.width + 2.8;
+        ctx.lineWidth = seg.width + 1.7;
         ctx.stroke(seg.path);
       }
 
@@ -2823,7 +2975,7 @@ export class Atlas {
           // Tier 1: Parish cart track (1–2 links)
           ctx.save();
           ctx.setLineDash([6.5, 2.2]);
-          ctx.strokeStyle = 'rgba(68, 49, 28, 0.76)';
+          ctx.strokeStyle = 'rgba(108, 61, 31, 0.72)';
           ctx.lineWidth = seg.width;
           ctx.stroke(seg.path);
           ctx.restore();
@@ -2840,7 +2992,7 @@ export class Atlas {
           ctx.strokeStyle = 'rgba(36, 24, 12, 0.94)';
           ctx.lineWidth = seg.width + 1.9;
           ctx.stroke(seg.path);
-          ctx.strokeStyle = '#f5e6c2';
+          ctx.strokeStyle = '#edbe78';
           ctx.lineWidth = seg.width * 1.04;
           ctx.stroke(seg.path);
           ctx.save();
@@ -2887,7 +3039,7 @@ export class Atlas {
     ctx.fill();
 
     // Stone masonry horseshoe arch collar & wing buttresses
-    ctx.strokeStyle = '#f5e6c2';
+    ctx.strokeStyle = '#edbe78';
     ctx.lineWidth = 2.1;
     ctx.beginPath();
     ctx.moveTo(-2.6, -r * 1.28);
@@ -2972,15 +3124,11 @@ export class Atlas {
         ctx.arc(
           place.x,
           place.y,
-          Math.max(0.7, place.r * (place.folderCount > 240 ? 0.5 : 0.55) * (this.overview ? 0.8 : 1)),
+          this.overview ? clamp(place.r * 0.38, 0.85, 1.65) : Math.max(1.1, place.r * 0.84),
           0,
           Math.PI * 2,
         );
-        ctx.fillStyle = rgba(
-          INK,
-          this.overview ? (place.folderCount > 240 ? 0.2 : 0.24)
-            : (place.folderCount > 240 ? 0.34 : 0.4),
-        );
+        ctx.fillStyle = rgba(INK, this.overview ? 0.44 : 0.87);
         ctx.fill();
         ctx.restore();
         continue;
@@ -2995,6 +3143,10 @@ export class Atlas {
       ctx.stroke();
 
       if (place.r > 4.6) {
+        ctx.beginPath();
+        ctx.arc(place.x, place.y, place.r * 0.54, 0, Math.PI * 2);
+        ctx.fillStyle = rgba(RUBRIC, 0.9);
+        ctx.fill();
         ctx.strokeStyle = rgba(INK, 0.8);
         ctx.lineWidth = 1;
         for (let k = 0; k < 4; k++) {
@@ -3070,204 +3222,245 @@ export class Atlas {
   }
 
   drawPlaceLabels() {
-    const { ctx } = this;
-    const placed = [];
+    const { ctx, width, height } = this;
     const scale = this.scale();
-    // Country names first: they anchor the map. Big countries win a collision
-    // with a small neighbour, or a 40-country map becomes a word cloud.
-    const named = this.namedCountries || this.countries;
-    const size = Math.round(clamp(10 + scale * 6, 10, 20) * 2) / 2;
+    const compact = width < 750;
+    const placed = [
+      { x: (width - (compact ? 294 : 456)) / 2, y: 0, w: compact ? 294 : 456, h: compact ? 78 : 64 },
+      { x: width - 146, y: height - 76, w: 146, h: 76 },
+      { x: 0, y: height - 72, w: 158, h: 72 },
+    ];
+    const plaque = this.plaque();
+    if (plaque) placed.push(plaque);
+    if (height >= 390) placed.push({ x: width - 124, y: height - 188, w: 124, h: 112 });
+
+    // Try nearby positions in a stable order. Test in screen space so zoom
+    // reveals smaller settlements without shrinking the type.
+    const fits = (box) => box.x > 14 && box.y > 14 && box.x + box.w < width - 14
+      && box.y + box.h < height - 14 && !placed.some((other) => overlaps(box, other));
+    const labelPlace = (place, priority) => {
+      if (!place || this.hidden.has(place.folder)) return false;
+      const [x, y] = this.toScreen(place.x, place.y);
+      if (x < 0 || x > width || y < 0 || y > height) return false;
+      if (place.titleWidth == null) {
+        place.caption = abbreviate(place.title, 32);
+        place.titleWidth = ctx.measureText(place.caption).width;
+      }
+      const w = place.titleWidth + 10;
+      const gap = Math.max(10, (place.r + 2) * scale);
+      for (const [cx, cy] of [[x, y + gap + 7], [x, y - gap - 7], [x + gap + w / 2, y], [x - gap - w / 2, y]]) {
+        const box = { x: cx - w / 2, y: cy - 10, w, h: 20 };
+        if (!fits(box)) continue;
+        placed.push(box);
+        this.inkedText(place.caption, cx, cy, priority ? RUBRIC : INK);
+        return true;
+      }
+      return false;
+    };
+
     ctx.save();
-    ctx.font = `600 ${size}px ${SERIF}`;
-    ctx.letterSpacing = '1.5px';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const country of named) {
-      if (!country.polygon.length || !country.label) continue;
+    const noteFont = `13px ${SERIF}`;
+    ctx.font = noteFont;
+    labelPlace(this.position?.get(this.hover), true);
+    if (this.focus !== this.hover) labelPlace(this.position?.get(this.focus), true);
+
+    const dense = this.overview && scale < 1.15;
+    const size = Math.round(clamp(10 + scale * (dense ? 3 : 6), 11, 19));
+    ctx.font = `600 ${size}px ${SERIF}`;
+    ctx.letterSpacing = '1px';
+    let countriesLeft = Math.min(60, Math.max(8, Math.floor(width * height / 22000)));
+    for (const country of this.namedCountries || []) {
+      if (!countriesLeft) break;
+      if (!country.polygon.length || !country.label || this.hidden.has(country.name)) continue;
       const [x, y] = this.toScreen(country.label.x, country.label.y);
-      if (!country.upperName) country.upperName = country.name.toUpperCase();
+      if (x < 0 || x > width || y < 0 || y > height) continue;
       if (country.cachedFontSize !== size) {
+        country.upperName = abbreviate(country.name.toUpperCase(), 24);
         country.cachedFontSize = size;
         country.cachedWidth = ctx.measureText(country.upperName).width;
       }
-      const width = country.cachedWidth;
-      const box = { x: x - width / 2 - 4, y: y - size, w: width + 8, h: size * 2 };
-      if (placed.some((other) => overlaps(box, other))) continue;
-      ctx.globalAlpha = this.hidden.has(country.name) ? 0.3 : 0.78;
-      this.inkedText(country.upperName, x, y);
-      placed.push(box);
-    }
-    ctx.restore();
-
-    const limit = this.overview ? 8 : 22;
-    const candidates = [];
-    const seen = new Set();
-    const pushCandidate = (place) => {
-      if (!place || seen.has(place.index) || this.hidden.has(place.folder)) return;
-      seen.add(place.index);
-      candidates.push(place);
-    };
-    if (this.focus != null) pushCandidate(this.position?.get(this.focus));
-    if (this.hover != null) pushCandidate(this.position?.get(this.hover));
-    for (const place of this.rankedPlaces || []) {
-      if (candidates.length >= limit) break;
-      pushCandidate(place);
-    }
-
-    ctx.save();
-    ctx.font = `12px ${SERIF}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    for (const place of candidates) {
-      const [x, y] = this.toScreen(place.x, place.y);
-      if (place.titleWidth == null) {
-        place.titleWidth = ctx.measureText(place.title).width;
+      const w = country.cachedWidth + 12;
+      const h = size + 8;
+      // Prefer the side of the label point facing away from the capital.
+      const dir = country.label.y < country.capital.y ? -1 : 1;
+      for (const shift of [0, dir, -dir, dir * 2, -dir * 2]) {
+        const cy = y + shift * h;
+        const box = { x: x - w / 2, y: cy - h / 2, w, h };
+        if (!fits(box)) continue;
+        const crowded = country.places.some((p) =>
+          Math.abs((p.x - country.label.x) * scale) < w / 2
+          && Math.abs((p.y - country.label.y) * scale - shift * h) < h / 2 + 2);
+        if (crowded && (dense || Math.abs(shift) !== 2)) continue;
+        placed.push(box);
+        this.inkedText(country.upperName, x, cy);
+        countriesLeft--;
+        break;
       }
-      const width = place.titleWidth;
-      const box = { x: x - width / 2 - 3, y: y + 8, w: width + 6, h: 16 };
-      if (placed.some((other) => overlaps(box, other))) continue;
-      placed.push(box);
-      ctx.globalAlpha = 0.9;
-      this.inkedText(place.title, x, y + 9);
+    }
+    ctx.font = noteFont;
+    ctx.letterSpacing = '0px';
+    // At overview scale the country names carry the map. Stop after a bounded
+    // number of visible candidates so a dense town can't monopolise a frame.
+    const namedTowns = new Set();
+    let budget = Math.min(32, Math.floor(width * height / 115000 * Math.min(scale, 3)));
+    let attempts = budget * 4;
+    const candidates = dense ? [] : scale < 1.15 ? this.hubs : this.rankedPlaces;
+    for (const place of candidates || []) {
+      if (budget <= 0 || attempts <= 0) break;
+      if (scale < 1.15 && namedTowns.has(place.country)) continue;
+      if (place.index === this.hover || place.index === this.focus || this.hidden.has(place.folder)) continue;
+      const [x, y] = this.toScreen(place.x, place.y);
+      if (x < 0 || x > width || y < 0 || y > height) continue;
+      attempts--;
+      if (labelPlace(place, false)) {
+        namedTowns.add(place.country);
+        budget--;
+      }
     }
     ctx.restore();
   }
 
   /** Paper-coloured halo, then ink: keeps labels legible over hatching. */
-  inkedText(text, x, y) {
+  inkedText(text, x, y, colour = INK) {
     const { ctx } = this;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(247, 238, 216, 0.85)';
     ctx.strokeText(text, x, y);
-    ctx.fillStyle = rgba(INK, 0.92);
+    ctx.fillStyle = rgba(colour, 0.96);
     ctx.fillText(text, x, y);
   }
 
   drawFrame() {
     const { ctx, width, height } = this;
-    const inset = 12;
     ctx.save();
-    ctx.strokeStyle = rgba(INK, 0.34);
+    ctx.strokeStyle = rgba(INK, 0.6);
     ctx.lineWidth = 1;
-    ctx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
-    ctx.strokeStyle = rgba(INK, 0.5);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(inset + 5, inset + 5, width - (inset + 5) * 2, height - (inset + 5) * 2);
+    ctx.strokeRect(8.5, 8.5, width - 17, height - 17);
+    ctx.strokeStyle = 'rgba(255, 243, 211, 0.64)';
+    ctx.strokeRect(11.5, 11.5, width - 23, height - 23);
     ctx.restore();
   }
 
+  plaque() {
+    if (!this.graph || this.height < 330) return null;
+    if (this.width >= 970) return { x: 26, y: 26, w: 216, h: 84 };
+    if (this.height < this.width + 210 || this.width < 260) return null;
+    return { x: (this.width - 216) / 2, y: 89, w: 216, h: 76 };
+  }
+
   drawCartouche() {
-    const { ctx, width } = this;
-    const graph = this.graph;
-    if (!graph) return;
-    const title = graph.meta.title || 'Vault';
-    const span = this.dateSpan();
-    const lines = [
-      `${graph.meta.note_count} notes · ${graph.meta.link_count} links · ${this.countries.length} countries`,
-    ];
-    if (span) lines.push(span);
-
+    const box = this.plaque();
+    if (!box) return;
+    const { ctx, graph } = this;
+    const { x, y, w, h } = box;
+    const cx = x + w / 2;
+    const year = this.chronicle?.replace('Chronicle ', '');
     ctx.save();
-    ctx.font = `italic 400 26px ${SERIF}`;
-    const titleWidth = ctx.measureText(title).width;
-    ctx.font = `11px ${MONO}`;
-    const detailWidth = Math.max(...lines.map((line) => ctx.measureText(line).width));
-    const boxWidth = clamp(Math.max(titleWidth, detailWidth) + 34, 230, Math.min(420, width - 90));
-    const boxHeight = 74 + (lines.length - 1) * 16;
-    const x = 30;
-    const y = 30;
-
-    ctx.fillStyle = 'rgba(247, 238, 216, 0.82)';
-    ctx.fillRect(x, y, boxWidth, boxHeight);
-    ctx.strokeStyle = rgba(INK, 0.45);
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x, y, boxWidth, boxHeight);
-    ctx.strokeStyle = rgba(INK, 0.28);
-    ctx.strokeRect(x + 4, y + 4, boxWidth - 8, boxHeight - 8);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = rgba(INK, 0.94);
-    ctx.font = `italic 400 26px ${SERIF}`;
-    ctx.fillText(title, x + 16, y + 36);
-    ctx.font = `11px ${MONO}`;
-    ctx.fillStyle = rgba(INK, 0.66);
-    lines.forEach((line, index) => {
-      ctx.fillText(line, x + 16, y + 56 + index * 15);
-    });
+    ctx.fillStyle = 'rgba(252, 243, 218, 0.93)';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = rgba(INK, 0.62);
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.strokeStyle = rgba(INK, 0.29);
+    ctx.strokeRect(x + 4.5, y + 4.5, w - 9, h - 9);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = rgba(RUBRIC, 1);
+    ctx.font = `600 10px ${SERIF}`;
+    ctx.letterSpacing = '1.8px';
+    ctx.fillText(year ? `ATLAS  ·  ${year}` : 'ATLAS', cx, y + 19);
+    ctx.letterSpacing = '0px';
+    ctx.font = `italic 25px ${SERIF}`;
+    ctx.fillStyle = rgba(INK, 1);
+    ctx.fillText(abbreviate(graph.meta.title || 'Vault', 23), cx, y + h / 2 + 7, w - 26);
+    ctx.font = `12px ${SERIF}`;
+    const count = this.countries.length;
+    ctx.fillText(`${graph.meta.note_count} notes  ·  ${graph.meta.link_count} links  ·  ${count} ${count === 1 ? 'country' : 'countries'}`,
+      cx, y + h - 14, w - 24);
     ctx.restore();
   }
 
   dateSpan() {
-    const dates = (this.graph?.nodes || [])
-      .map((node) => node.created)
-      .filter((value) => typeof value === 'string' && value.length >= 4)
-      .sort();
-    if (!dates.length) return null;
-    const first = dates[0].slice(0, 4);
-    const last = dates[dates.length - 1].slice(0, 4);
+    let first = '';
+    let last = '';
+    for (const { created } of this.graph.nodes) {
+      if (typeof created !== 'string' || created.length < 4) continue;
+      const year = created.slice(0, 4);
+      if (!first || year < first) first = year;
+      if (year > last) last = year;
+    }
+    if (!first) return null;
     return first === last ? `Chronicle ${first}` : `Chronicle ${first}–${last}`;
   }
 
   drawCompass() {
     const { ctx, width, height } = this;
-    const cx = width - 72;
-    const cy = height - 78;
-    const radius = 34;
+    if (height < 390) return;
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.strokeStyle = rgba(INK, 0.5);
-    ctx.fillStyle = rgba(INK, 0.72);
+    ctx.translate(width - 72, height - 126);
+    const tau = Math.PI * 2;
     ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(249, 235, 197, 0.76)';
+    ctx.strokeStyle = rgba(INK, 0.73);
     ctx.beginPath();
-    ctx.arc(0, 0, radius + 8, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, radius + 4, 0, Math.PI * 2);
-    ctx.stroke();
-    for (let point = 0; point < 8; point++) {
-      const angle = (Math.PI / 4) * point;
-      const length = point % 2 === 0 ? radius : radius * 0.55;
-      const spread = 0.11;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(angle - spread) * length, Math.sin(angle - spread) * length);
-      ctx.lineTo(Math.cos(angle) * (length + 6), Math.sin(angle) * (length + 6));
-      ctx.lineTo(Math.cos(angle + spread) * length, Math.sin(angle + spread) * length);
-      ctx.closePath();
-      ctx.fillStyle = point % 2 === 0 ? rgba(INK, 0.78) : rgba(INK, 0.4);
-      ctx.fill();
-    }
-    ctx.fillStyle = rgba(247, 238, 216, 0.95);
-    ctx.beginPath();
-    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 38, 0, tau);
     ctx.fill();
-    ctx.strokeStyle = rgba(INK, 0.6);
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, tau);
+    ctx.stroke();
+    for (let i = 0; i < 32; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, -37);
+      ctx.lineTo(0, i % 4 === 0 ? -30 : -34);
+      ctx.stroke();
+      ctx.rotate(tau / 32);
+    }
+    for (let point = 0; point < 8; point++) {
+      const length = point === 0 ? 34 : point % 2 ? 18 : 28;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(side * 4, -5);
+        ctx.lineTo(0, -length);
+        ctx.closePath();
+        ctx.fillStyle = side < 0 ? '#fff1cb' : rgba(point ? INK : RUBRIC, 1);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.rotate(tau / 8);
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, tau);
+    ctx.fillStyle = rgba(RUBRIC, 1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = `bold 14px ${SERIF}`;
+    ctx.textAlign = 'center';
+    this.inkedText('N', 0, -42, RUBRIC);
     ctx.restore();
   }
 
   drawScale() {
-    const { ctx, height } = this;
-    const x = 34;
-    const y = height - 40;
+    const { ctx, height, width } = this;
+    if (width < 310) return;
+    // One league is ten world units. Choose a readable 1/2/5 interval.
+    const unit = this.scale() * 10;
+    const power = 10 ** Math.floor(Math.log10(118 / unit));
+    const leagues = [5, 2, 1].find((n) => n * power * unit <= 118) * power;
+    const length = leagues * unit;
     ctx.save();
-    ctx.strokeStyle = rgba(INK, 0.55);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + 96, y);
-    ctx.stroke();
-    for (let tick = 0; tick <= 4; tick++) {
-      ctx.beginPath();
-      ctx.moveTo(x + tick * 24, y - (tick % 2 === 0 ? 5 : 3));
-      ctx.lineTo(x + tick * 24, y + (tick % 2 === 0 ? 5 : 3));
-      ctx.stroke();
-    }
-    ctx.fillStyle = rgba(INK, 0.6);
-    ctx.font = `10px ${MONO}`;
-    ctx.textAlign = 'left';
-    ctx.fillText('ten leagues', x, y - 10);
+    ctx.translate(28, height - 32);
+    ctx.fillStyle = '#fff1cb';
+    ctx.fillRect(0, 0, length, 5);
+    ctx.fillStyle = rgba(INK, 0.88);
+    ctx.fillRect(0, 0, length / 4, 5);
+    ctx.fillRect(length / 2, 0, length / 4, 5);
+    ctx.strokeStyle = rgba(INK, 0.88);
+    ctx.strokeRect(0, 0, length, 5);
+    ctx.font = `italic 14px ${SERIF}`;
+    this.inkedText(`${leagues} ${leagues === 1 ? 'league' : 'leagues'}`, 0, -7);
     ctx.restore();
   }
 }

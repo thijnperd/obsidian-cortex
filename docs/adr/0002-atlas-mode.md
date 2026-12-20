@@ -15,12 +15,12 @@ places, links as roads.
 
 ## Decision
 
-**Canvas 2D, not the WebGL renderer.** The reference is a printed map: paper,
-ink, hatching, engraved coastlines. Those are fill and stroke problems, and a
-2D canvas gets them for free (clipping, dashes, text, image fills) where the
-shader pipeline would need new programs per effect. `web/js/atlas.js` is a
-self-contained module; the 3D renderer keeps its own job and neither one knows
-about the other's internals.
+**Canvas 2D with an optional relief texture.** Canvas draws the paper, ink,
+hatching, coastlines and text. A separate WebGL 2 canvas bakes one shaded
+image from the deterministic elevation grid when the graph changes. If that
+context is unavailable, the CPU hillshade covers the same area. Navigation
+composites cached paper and world layers with labels and selection rings.
+Atlas keeps its own camera and has no dependency on the 3D scene.
 
 **Voronoi cells are a partition hint, not the outline.** Capitals are laid out
 on a golden-angle spiral by folder size and relaxed, cells are clipped half
@@ -30,7 +30,7 @@ two countries that share a border compute exactly the same curve: no seam, no
 overlap, no gap. A per-country amplitude would look prettier and break this,
 so the amplitude is global.
 
-**Land is pulled away from the frame.** The clipping rectangle sits inside the
+**Land is pulled away from the frame.** The convex coastline sits inside the
 map rect, which leaves sea around the continent. The sea is a ruled wash, the
 coasts are ringed with small islands, and the frame, cartouche, compass and
 scale bar do the rest.
@@ -40,12 +40,10 @@ placed on a jittered grid and skipped near places. Each single-linkage cluster
 of places gets one enclosure: a convex hull, grown, roughened, filled pale and
 stroked as a dashed wall. Inside the wall, the wilderness is cleared.
 
-**Roads are bucketed by width.** Every link becomes a meandering road, and the
-width is `0.8 + log2(1 + weight) * 0.55`, so link count is visible as thickness
-rather than as a number. Roads are grouped into one `Path2D` per quarter-unit
-width: 557 links cost a dozen strokes, not 557. Links *inside* a settlement are
-not drawn — at country scale they turn a clump of notes into a sunburst, and
-the clump already reads as a town.
+**Roads connect settlement hubs.** Nearby notes share a waypoint. Each
+country has a local network and a spanning tree. Cross-border routes use
+link traffic to choose roads and widths. The bridge pass checks only river
+segments in tiles touched by the current road.
 
 **Labels are laid out in screen pixels, outside the map transform.** The map
 transform scales the world; text must not scale with it or labels shrink to

@@ -285,7 +285,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" cortex-macos-arm64.tar.gz --clobber
+        run: |
+          sha256sum cortex-macos-arm64.tar.gz > cortex-macos-arm64.tar.gz.sha256
+          gh release upload "$GITHUB_REF_NAME" cortex-macos-arm64.tar.gz cortex-macos-arm64.tar.gz.sha256 --clobber
       - name: Attach to the rolling classic download
         if: github.ref == 'refs/heads/main'
         env:

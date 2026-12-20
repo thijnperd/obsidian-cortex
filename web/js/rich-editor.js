@@ -1,4 +1,4 @@
-// Tiptap rich-text editor mounted into Notes Studio Live mode. Markdown stays
+// Tiptap rich-text editor mounted into Notes Studio. Markdown stays
 // authoritative: we load an encoded body, then serialize back through
 // rich-markdown.js so frontmatter, headings and [[wikilinks]] survive intact.
 
@@ -19,7 +19,7 @@ import {
   encodeWikilinkHref,
   wikilinkTargetFromHref,
 } from './rich-markdown.js';
-import { key } from './platform.js';
+import { initRovingToolbar } from './editor.js';
 
 function el(tag, className, attrs = {}) {
   const node = document.createElement(tag);
@@ -115,9 +115,8 @@ export function mountRichEditor(host, {
   const surface = el('div', 'rich-surface');
   const bubbleEl = el('div', 'rich-bubble', { hidden: true, role: 'toolbar', 'aria-label': 'Selection formatting' });
   const popupEl = el('div', 'rich-popup', { hidden: true, role: 'listbox', 'aria-label': 'Insert' });
-  const hintEl = el('p', 'editor-hint rich-editor-hint');
-  hintEl.innerHTML = `Auto-saving enabled · <code>[[</code> link note · <code>/</code> commands · ${key('L')} task · ${key('S')} save · ${key('E')} cycle mode`;
-  shell.append(surface, bubbleEl, popupEl, hintEl);
+  shell.append(surface, bubbleEl, popupEl);
+  const releaseToolbar = toolbarEl && initRovingToolbar(toolbarEl);
   host.appendChild(shell);
 
   const editor = new Editor({
@@ -436,9 +435,8 @@ export function mountRichEditor(host, {
     const { from, to } = editor.state.selection;
     const removeFrom = range ? range.from : from;
     const removeTo = range ? range.to : to;
-    editor.chain().focus().deleteRange({ from: removeFrom, to: removeTo }).insertContent('[[]]').run();
-    const inside = editor.state.selection.from - 2;
-    editor.commands.setTextSelection(inside);
+    const selected = range ? '' : editor.state.doc.textBetween(from, to, ' ');
+    editor.chain().focus().deleteRange({ from: removeFrom, to: removeTo }).insertContent('[[' + selected).run();
     updateTriggerFromSelection({ force: true });
   }
 
@@ -608,7 +606,7 @@ export function mountRichEditor(host, {
     editor,
     getValue: currentRaw,
     focus() {
-      editor.commands.focus();
+      editor.commands.focus('end');
     },
     scrollToHeading(needle, headingIndex) {
       const targets = [...surface.querySelectorAll('h1, h2, h3, h4')];
@@ -618,6 +616,7 @@ export function mountRichEditor(host, {
       destroyed = true;
       window.clearTimeout(selectionTimer);
       document.removeEventListener('mousedown', onDocumentMouseDown);
+      releaseToolbar?.();
       if (toolbarEl) {
         toolbarEl.removeEventListener('mousedown', onToolbarMouseDown);
         toolbarEl.removeEventListener('click', onToolbarClick);
