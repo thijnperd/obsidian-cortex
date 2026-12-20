@@ -149,26 +149,18 @@ it.
 
 ## Notes studio
 
-The **Notes** tab is a workspace for writing, with a Notion-style live title
-above the note and an Obsidian-style reading and editing flow. A folder explorer
-(or flat list) gives you All, Pinned, Recent and per-folder filters; the editor
-sits in the middle; and a connections pane shows backlinks, unlinked mentions
-and related notes with one-line snippets.
+Open a note in **Notes** to read and write on the same Tiptap page. Select
+text for inline formatting, type `/` to insert a block or `[[` to link a note.
+Expand **Properties** to inspect frontmatter or **Formatting** for the toolbar.
+The folder explorer, open tabs, backlinks, outline and Zen mode stay available.
 
-Four modes share the same plain Markdown file:
+Cortex saves to Markdown automatically. A leading `#` heading is editable on
+the page. Editing it leaves the file name and YAML metadata alone. A YAML
+`title` still takes precedence in the vault list. If saving fails, the page
+keeps your draft and shows **Retry**.
 
-- **Live** — the rich editor with a live title, collapsible properties, `#tag`
-  pills, a selection bubble, `/` slash commands, `[[` wikilink autocomplete and
-  auto-save. Select text to bold, italicise, strike, highlight, inline-code or
-  turn it into a wikilink.
-- **Source** — the raw Markdown in a textarea, frontmatter and wikilinks
-  included.
-- **Read** — a clean reading view of the rendered note.
-- **Split** — the live editor and rendered preview side by side.
-
-`Ctrl E` / `⌘E` cycles the modes. **+ New** or `n` starts a note with a folder
-and template picker; `q` is quick capture straight into the Inbox; `p` pins the
-open note; `z` toggles Zen mode. Everything is still plain Markdown on disk.
+**+ New** or `n` opens the folder and template picker. Press `q` to capture
+a thought in the Inbox, `p` to pin the open note or `z` for Zen mode.
 
 ## PDF sources and books
 
@@ -312,27 +304,14 @@ place, and the arrows walk back through the chain.
 
 ## Editing
 
-Live mode is a rich Markdown editor backed by plain Markdown; Source mode edits
-the raw file directly, and Read and Split show the rendered result. Frontmatter,
-wikilinks and tags stay intact across every mode.
-
 | Action | Key |
 | --- | --- |
-| Cycle Read · Live · Split · Source | `Ctrl E` / `⌘E` |
-| Save immediately | `Ctrl S` / `⌘S` (Live mode also auto-saves) |
+| Focus the editor from a note preview | `Ctrl E` / `⌘E` |
+| Save immediately | `Ctrl S` / `⌘S` |
 | Bold, italic | `Ctrl B`, `Ctrl I` |
-| Wikilink | `Ctrl K` on selected text, or type `[[` |
-| Heading 1–3 | `Ctrl 1`, `Ctrl 2`, `Ctrl 3` |
-| Toggle task or tally on current line | `Ctrl L`, or `Ctrl Enter` |
-| Duplicate line or selection | `Ctrl Shift D` |
-| Move line up / down | `Alt Up` / `Alt Down` |
-| Insert block | `/` at the start of a line: headings, tasks, tally boxes, callouts, table, math, code, quote, divider, today's date, wikilink |
-| Paste a URL over selected text | creates `[text](url)` |
-| Shortcut cheat sheet | `?` |
-
-Typing `[` inserts `[]` with the caret inside; parentheses, braces and quotes do
-the same. Typing a closing character in front of one steps over it instead of
-duplicating it.
+| Link to another note | Type `[[` |
+| Insert a block | Type `/` for headings, tasks, callouts, tables, math, code, quotes and dividers |
+| Show shortcuts outside the editor | `?` |
 
 Today's note is a normal file at `Journal/YYYY-MM-DD.md`. Cortex opens an
 existing one rather than replacing it; a new one starts with Notes, Decisions
@@ -340,11 +319,11 @@ and Tomorrow headings.
 
 ## Vault settings
 
-The gear in the toolbar holds the per-vault choices: **Opens in** (which view
-this vault starts in), **Show in folder** (hands the path to Explorer, Finder or
-your file manager), **Map** (roads and trade routes on the atlas), appearance
-(Dark, Warm Light or System), update and offline preferences, and **Agent
-access** (the MCP permission described above).
+Open the gear in the toolbar. **General** shows the vault folder, storage
+mode and opening view. **Appearance** controls the theme, star style, Galaxy
+look and Brain shape. **Atlas** controls map layers. **AI access** holds the
+per-vault MCP permission and connection test. **Updates** shows the installed
+version and release controls.
 
 ## Several folders at once
 
@@ -387,14 +366,20 @@ That is why the default is loopback-only.
 
 ### Updates and process lifetime
 
-Cortex checks the public GitHub release feed for the newest stable tag once at
-startup and from **Check for updates** in About. Uncheck **Check for updates
-automatically on launch** in Vault settings → About to opt out, or start with
-`--offline` (or `CORTEX_OFFLINE=1`) to block all outbound requests. The Windows
-path downloads the installer, verifies it against that release's
-`SHA256SUMS.txt`, runs it and reopens Cortex; it never installs a build whose
-checksum does not match. macOS and Linux open the release page, because replacing
-a running Unix binary safely needs its own mechanism.
+In **Settings → Updates**, choose **Check for updates** to check GitHub for
+a newer stable version. The rolling `latest-2` build is excluded. Select
+**Download** to save the matching package in `Downloads/Cortex-<version>`.
+Cortex checks the SHA-256 checksum before saving the package. Existing files
+are never overwritten.
+
+On Windows x64, **Install and restart** asks for confirmation, saves your
+active note and verifies the installer again. On Apple silicon Macs and
+Linux x64, unpack the verified archive to install it. The macOS archive
+requires its accompanying `.sha256` file.
+
+Uncheck **Check for updates automatically on launch** to skip the startup
+check. Start with `--offline` or `CORTEX_OFFLINE=1` to block outbound
+requests, including manual checks and downloads.
 
 One process owns the server, the window and (on Windows and macOS) the tray. It
 starts in the background, so the terminal comes back and closing it changes

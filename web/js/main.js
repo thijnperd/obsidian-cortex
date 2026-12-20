@@ -14,14 +14,7 @@ import {
 import * as api from './api.js';
 import * as ui from './ui.js';
 import { Atlas } from './atlas.js';
-import {
-  attachEditor,
-  attachSelectionBubble,
-  createDraftWriter,
-  initRovingToolbar,
-  openSlashMenu,
-  runEditorCommand,
-} from './editor.js';
+import { createDraftWriter } from './editor.js';
 import { mountRichEditor } from './rich-editor.js';
 import { mountPdfViewer } from './pdf-viewer.js';
 import * as bookTools from './books.js';
@@ -54,7 +47,6 @@ const state = {
   lookup: new Map(),
   incoming: new Map(),
   detail: null,
-  editing: false,
   draft: '',
   cache: new Map(),
   labels: [],
@@ -69,6 +61,8 @@ const state = {
   version: null,
   about: null,
   update: null,
+  updateBusy: false,
+  downloaded: null,
   launching: false,
   theme: 'dark',
   starMode: 'glow',
@@ -92,7 +86,6 @@ const state = {
   studio: {
     tabs: [],
     activeId: null,
-    viewMode: 'live',
     scope: 'all',
     folderFilter: null,
     filterQuery: '',
@@ -112,10 +105,6 @@ const state = {
     mobileReading: false,
     liveController: null,
     pdfController: null,
-    activeTextarea: null,
-    editorHandle: null,
-    toolbarCleanup: null,
-    bubbleCleanup: null,
   },
   time: 0,
   dragging: false,
@@ -201,6 +190,10 @@ const els = {
   settingsAbout: document.getElementById('settings-about'),
   settingsAutoUpdate: document.getElementById('settings-auto-update'),
   settingsUpdate: document.getElementById('settings-update'),
+  releaseStatus: document.getElementById('release-status'),
+  releaseProgress: document.getElementById('release-progress'),
+  releaseDownload: document.getElementById('release-download'),
+  releaseInstall: document.getElementById('release-install'),
   settingsTheme: document.getElementById('settings-theme'),
   settingsThemeSystem: document.getElementById('settings-theme-system'),
   launchBrowse: document.getElementById('launch-browse'),
@@ -272,7 +265,6 @@ const els = {
   notesTabs: document.getElementById('notes-tabs'),
   notesTabNew: document.getElementById('notes-tab-new'),
   notesSaveStatus: document.getElementById('notes-save-status'),
-  notesViewModes: document.getElementById('notes-view-modes'),
   notesPinBtn: document.getElementById('notes-pin-btn'),
   notesCopyLink: document.getElementById('notes-copy-link'),
   notesRevealFile: document.getElementById('notes-reveal-file'),
@@ -335,8 +327,9 @@ const prefs = {
   set(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+      return true;
     } catch {
-      /* storage unavailable */
+      return false;
     }
   },
 };
@@ -486,10 +479,6 @@ function handleViewportBreakpointChange() {
   if (mobileChanged) {
     syncSidebar();
     syncStudioMobileReading();
-    if (state.mode === 'notes' && state.studio.viewMode === 'split') {
-      renderNotesStudioHeaderControls();
-      renderNotesStudioDocument();
-    }
   }
   if (tabletChanged && els.notesToggleInspector) {
     const pressed = tablet
@@ -1016,18 +1005,20 @@ function rhoPreviewHtml() {
     return `
       <p class="rho-preview-kicker">Rho Network</p>
       <h2 class="rho-preview-title">Digital orbital rings</h2>
-      <p class="rho-preview-excerpt">A monochrome tracking view: each ring is one folder around a wireframe core. Hover or select a star to preview its note; click to open it.</p>
+      <p class="rho-preview-excerpt">Each ring is a folder. Hover over a star to preview its note or select it to read.</p>
       <p class="rho-preview-meta"><span>${state.graph.meta.note_count} notes</span><span>${state.graph.meta.folder_count} rings</span></p>
     `;
   }
-  const incoming = (state.incoming.get(node.id) || []).length;
+  const incoming = (state.incoming.get(index) || []).length;
+  let outgoing = 0;
+  for (const edge of state.graph.edges) if (edge.source === index) outgoing++;
   const tags = (node.tags || []).slice(0, 4).map((tag) => `<span class="rho-preview-tag">#${escapeHtml(tag)}</span>`).join('');
   return `
     <p class="rho-preview-kicker">${escapeHtml(node.folder || 'root')} · Rho Network</p>
     <h2 class="rho-preview-title">${escapeHtml(node.title || node.id)}</h2>
     <p class="rho-preview-excerpt">${escapeHtml(node.excerpt || 'No preview text in this note yet.')}</p>
     ${tags ? `<div class="rho-preview-tags">${tags}</div>` : ''}
-    <p class="rho-preview-meta"><span>${node.words || 0} words</span><span>${(node.links || []).length} out · ${incoming} in</span></p>
+    <p class="rho-preview-meta"><span>${node.words || 0} words</span><span>${outgoing} out · ${incoming} in</span></p>
     <button class="btn btn-primary rho-preview-open" type="button" data-rho-open="${index}">Open note</button>
   `;
 }
@@ -1203,8 +1194,10 @@ function wire() {
     labels.setAttribute('aria-pressed', String(!els.labels.hidden));
   };
   document.getElementById('map-reset').onclick = resetCamera;
-  document.getElementById('map-zoom-out').onclick = () => state.camera.zoom(190);
-  document.getElementById('map-zoom-in').onclick = () => state.camera.zoom(-190);
+  document.getElementById('map-zoom-out').onclick = () =>
+    state.mode === 'atlas' ? state.atlas.zoom(1 / 1.35) : state.camera.zoom(190);
+  document.getElementById('map-zoom-in').onclick = () =>
+    state.mode === 'atlas' ? state.atlas.zoom(1.35) : state.camera.zoom(-190);
   const explore = document.getElementById('explore-button');
   explore.addEventListener('click', () => {
     if (explore.getAttribute('aria-pressed') === 'true') {
@@ -1395,7 +1388,10 @@ function wire() {
   });
   els.searchButton.addEventListener('click', openPalette);
   els.tourButton.addEventListener('click', startTour);
-  els.settingsButton.addEventListener('click', openSettings);
+  els.settingsButton.addEventListener('click', () => openSettings());
+  els.settings.querySelectorAll('[data-settings-page]').forEach(button => {
+    button.addEventListener('click', () => showSettingsPage(button.dataset.settingsPage));
+  });
   els.settingsClose.addEventListener('click', closeSettings);
   els.settings.addEventListener('click', (event) => {
     if (event.target === els.settings) closeSettings();
@@ -1488,7 +1484,9 @@ function wire() {
       );
     });
   }
-  els.updateAction.addEventListener('click', installUpdate);
+  els.updateAction.addEventListener('click', () => openSettings('updates'));
+  els.releaseDownload.addEventListener('click', () => downloadUpdate(false));
+  els.releaseInstall.addEventListener('click', () => downloadUpdate(true));
   els.updateClose.addEventListener('click', dismissUpdate);
   els.vaultButton.addEventListener('click', () => (state.live ? showLaunch() : openLocalVaultDialog('')));
   els.addVault.addEventListener('click', () => (state.live ? showLaunch() : openLocalVaultDialog('')));
@@ -1675,7 +1673,6 @@ function resetVaultState() {
   state.selection.clear();
   state.history = { items: [], index: -1 };
   state.detail = null;
-  state.editing = false;
   state.selected = null;
   state.hidden.clear();
   state.folderFocus = null;
@@ -1708,7 +1705,7 @@ function watchVault() {
         if (info.vault && info.vault !== vaultId) continue;
         if (!info.version || info.version === state.version) continue;
         if (state.studio.saving) continue;
-        if (state.editing || (state.mode === 'notes' && (state.studio.dirty || state.studio.activeTextarea))) {
+        if (state.mode === 'notes' && state.studio.dirty) {
           // Do not pull the ground out from under a draft; offer a refresh instead.
           state.version = info.version;
           ui.toast('This note changed on disk. Save to overwrite, or close and reopen.');
@@ -1827,10 +1824,8 @@ function buildLookup() {
 
 function buildIncoming() {
   state.incoming.clear();
-  for (const edge of state.graph.edges) {
-    const list = state.incoming.get(edge.target) || [];
-    list.push({ source: edge.source, weight: edge.weight });
-    state.incoming.set(edge.target, list);
+  for (const [target, list] of ui.incomingGraphEdges(state.graph)) {
+    state.incoming.set(target, list);
   }
 }
 
@@ -1964,14 +1959,14 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - (loop.last || now)) / 1000);
   if (!state.renderer || document.hidden) return;
-  // A 30 fps cap is invisible while orbiting a folder overview and halves
-  // the per-frame label, projection and GPU work on a large vault.
-  if (state.renderer.overview && now - (loop.drawn || 0) < 1000 / 30) return;
-  loop.last = loop.drawn = now;
   if (state.mode === 'atlas') {
     if (state.atlas) state.atlas.tick(now);
     return;
   }
+  // A 30 fps cap is invisible while orbiting a folder overview and halves
+  // the per-frame label, projection and GPU work on a large vault.
+  if (state.renderer.overview && now - (loop.drawn || 0) < 1000 / 30) return;
+  loop.last = loop.drawn = now;
   // The boards and Notes Studio are DOM: no scene to draw, and no reason to keep paying for one.
   if (state.mode === 'decisions' || state.mode === 'bento' || state.mode === 'notes') return;
 
@@ -2332,7 +2327,7 @@ function toggleFolder(name) {
   if (state.hidden.has(name) && state.folderFocus === name) clearFolderFocus();
   ui.syncFolders(state.hidden);
   state.renderer.setFolderFilter(state.hidden);
-  if (state.atlas) state.atlas.setHidden(state.hidden);
+  if (state.mode === 'atlas') state.atlas?.setHidden(state.hidden);
   syncBento();
 }
 
@@ -2345,7 +2340,7 @@ function resetFolders() {
   }
   ui.syncFolders(state.hidden);
   state.renderer.setFolderFilter(state.hidden);
-  if (state.atlas) state.atlas.setHidden(state.hidden);
+  if (state.mode === 'atlas') state.atlas?.setHidden(state.hidden);
   syncBento();
 }
 
@@ -2497,11 +2492,11 @@ async function persistModifiedNoteSource(noteId, updatedSource) {
       ui.toast(error.message || 'Could not save tally change');
     }
   } else if (localvault.isDeviceGraph(state.graph)) {
-    await localvault.updateLocalNote(noteId, updatedSource);
+    if (!(await localvault.updateLocalNote(noteId, updatedSource))) throw new Error('Could not save this note on your device.');
   } else {
     const overrides = prefs.get(staticNoteOverridesKey(), {});
     overrides[noteId] = updatedSource;
-    prefs.set(staticNoteOverridesKey(), overrides);
+    if (!prefs.set(staticNoteOverridesKey(), overrides)) throw new Error('Browser storage is unavailable or full.');
   }
 }
 
@@ -2571,7 +2566,7 @@ async function toggleNoteBallotPip(noteId, pipIndex, linkedPlayerTarget = null) 
   if (state.mode === 'notes' && state.detail) {
     const scroll = els.notesCanvas ? els.notesCanvas.scrollTop : 0;
     renderNotesStudioDocument({ preserveScroll: scroll });
-  } else if (state.detail && !state.editing) {
+  } else if (state.detail) {
     const scroll = els.panelBody.scrollTop;
     renderPanel(state.detail, { preserveScroll: scroll });
   }
@@ -2592,7 +2587,7 @@ async function toggleNoteTaskPip(noteId, taskIndex) {
   if (state.mode === 'notes' && state.detail && state.detail.id === noteId) {
     const scroll = els.notesCanvas ? els.notesCanvas.scrollTop : 0;
     renderNotesStudioDocument({ preserveScroll: scroll });
-  } else if (state.detail && state.detail.id === noteId && !state.editing) {
+  } else if (state.detail && state.detail.id === noteId) {
     const scroll = els.panelBody.scrollTop;
     renderPanel(state.detail, { preserveScroll: scroll });
   }
@@ -2790,7 +2785,7 @@ async function submitBookForm(event) {
     if (idx >= 0) {
       setMode('notes');
       await openNote(idx, { reveal: true });
-      if (mode !== 'edit') setStudioEditorMode('live');
+      if (mode !== 'edit') requestEdit();
     }
   } catch (error) {
     ui.toast(error.message || 'Could not save the book');
@@ -3015,17 +3010,12 @@ function ensureAtlas() {
       if (!els.panel.hidden) closePanel();
     },
   });
-  state.atlas.setRoads(prefs.get('cortex.atlas.roads', true));
-  state.atlas.setRoutes(prefs.get('cortex.atlas.routes', true));
-  state.atlas.setBiomes(prefs.get('cortex.atlas.biomes', true));
-  state.atlas.setDisabledBiomes(new Set(prefs.get('cortex.atlas.disabledBiomes', [])));
   return state.atlas;
 }
 
 function syncAtlas() {
-  if (!state.atlas || !state.graph) return;
-  state.atlas.setGraph(state.graph);
-  state.atlas.setHidden(state.hidden);
+  if (state.mode !== 'atlas' || !state.atlas || !state.graph) return;
+  state.atlas.setGraph(state.graph, state.hidden);
   state.atlas.setSelection(selectionIndices());
   state.atlas.setFocus(state.selected);
 }
@@ -3115,58 +3105,57 @@ function renderAbout() {
   if (!els.settingsAbout || !state.about) return;
   const about = state.about;
   const build = about.build && about.build !== 'dev' ? ` (${about.build})` : '';
-  let line = `Cortex ${about.version}${build} · port ${about.port} · ${about.config || 'config folder unknown'}`;
-  if (about.offline) line += ' · offline mode';
-  if (state.update) {
-    if (state.update.disabled) line += ' · update checks disabled';
-    else if (state.update.error) line += ' · update check unavailable';
-    else if (state.update.available) line += ` · ${state.update.latest} available`;
-    else if (state.update.latest) line += ' · up to date';
-  }
-  els.settingsAbout.textContent = line;
-  if (els.settingsUpdate) {
-    els.settingsUpdate.disabled = Boolean(about.offline);
-  }
+  els.settingsAbout.textContent = `Cortex ${about.version}${build} · Port ${about.port}${about.config ? ` · ${about.config}` : ''}`;
+  renderUpdate();
 }
 
 /* ---------- updates ---------- */
 
-async function checkForUpdates({ manual = false } = {}) {
-  if (!state.live) {
-    if (manual) ui.toast('The static demo cannot check for updates');
-    return;
-  }
-  if (state.about?.offline) {
-    if (manual) ui.toast('Offline mode is enabled; update checks are disabled');
-    return;
-  }
-  try {
-    const info = await api.updateInfo();
-    state.update = info;
-    renderAbout();
-    if (info.disabled) {
-      if (manual) ui.toast(info.error || 'Offline mode is enabled; update checks are disabled');
-    } else if (info.available) {
-      showUpdateBanner(info);
-      if (manual) ui.toast(`Cortex ${info.latest} is available`);
-    } else if (manual) {
-      ui.toast(
-        info.error ? `Could not check for updates: ${info.error}` : 'Cortex is up to date',
-      );
-    }
-  } catch (error) {
-    if (manual) ui.toast(error.message || 'Could not check for updates');
-  }
+function renderUpdate() {
+  const info = state.update;
+  const offline = !state.live || state.about?.offline || info?.disabled;
+  const ready = info?.available && !offline && info.asset;
+  const saved = ready && state.downloaded?.version === info.latest;
+  els.settingsUpdate.disabled = Boolean(offline || state.updateBusy);
+  els.settingsAutoUpdate.disabled = !state.live;
+  els.releaseDownload.hidden = !ready || Boolean(saved && info.can_install);
+  els.releaseDownload.textContent = `Download Cortex ${info?.latest || ''}`;
+  els.releaseInstall.hidden = !saved || !info.can_install;
+  els.releaseDownload.disabled = els.releaseInstall.disabled = state.updateBusy;
+  els.releaseProgress.hidden = !state.updateBusy;
+  if (state.updateBusy) return;
+  let message = 'Check for a newer stable release and download it here.';
+  if (!state.live) message = 'Release downloads are available in the desktop app.';
+  else if (offline) message = 'Offline mode is on. Release checks and downloads are off.';
+  else if (info?.error) message = info.error;
+  else if (saved) message = state.downloaded.message;
+  else if (ready) message = `Cortex ${info.latest} is available. The download will be verified and saved in Downloads.`;
+  else if (info?.available) message = `Cortex ${info.latest} has no package for this platform.`;
+  else if (info?.latest) message = 'Cortex is up to date.';
+  els.releaseStatus.textContent = message;
+  els.releaseStatus.toggleAttribute('data-error', Boolean(info?.error && !offline));
 }
 
-function showUpdateBanner(info) {
-  if (prefs.get('cortex.update.dismissed', '') === info.latest) return;
-  els.updateText.textContent = `Cortex ${info.latest} is available`;
-  els.updateAction.textContent = info.can_install ? 'Update' : 'Download';
-  els.updateAction.hidden = false;
-  els.updateClose.hidden = false;
-  els.updateAction.disabled = false;
-  els.update.hidden = false;
+async function checkForUpdates({ manual = false } = {}) {
+  if (!state.live || state.about?.offline || state.updateBusy) return;
+  state.updateBusy = true;
+  els.releaseStatus.textContent = 'Checking GitHub for new releases…';
+  renderUpdate();
+  try {
+    const info = await api.updateInfo(manual);
+    state.update = info;
+    els.update.hidden = true;
+    if (!manual && info.available && info.asset && prefs.get('cortex.update.dismissed', '') !== info.latest) {
+      els.updateText.textContent = `Cortex ${info.latest} is available`;
+      els.updateAction.textContent = 'View update';
+      els.update.hidden = false;
+    }
+  } catch (error) {
+    state.update = { error: error.message || 'Could not check for updates' };
+  } finally {
+    state.updateBusy = false;
+    renderUpdate();
+  }
 }
 
 function dismissUpdate() {
@@ -3174,33 +3163,55 @@ function dismissUpdate() {
   if (state.update?.latest) prefs.set('cortex.update.dismissed', state.update.latest);
 }
 
-async function installUpdate() {
+async function downloadUpdate(install) {
   const info = state.update;
-  if (!info?.available) return;
-  if (!info.can_install) {
-    const url = info.url || state.about?.releases;
-    if (url) window.open(url, '_blank', 'noopener');
-    return;
+  if (!info?.available || !info.asset || state.updateBusy || state.about?.offline) return;
+  if (install) {
+    if (!info.can_install || state.downloaded?.version !== info.latest) return;
+    if (!window.confirm(`Install Cortex ${info.latest} now? Cortex will close and restart.`)) return;
+    if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) {
+      els.releaseStatus.textContent = 'Save your note before installing.';
+      return;
+    }
   }
-  const confirmed = window.confirm(
-    `Install Cortex ${info.latest} now?\n\nCortex will close and reopen when the installer finishes.`,
-  );
-  if (!confirmed) return;
-  els.updateAction.disabled = true;
-  els.updateText.textContent = `Downloading Cortex ${info.latest}…`;
+  state.updateBusy = true;
+  els.releaseStatus.removeAttribute('data-error');
+  els.releaseStatus.textContent = install ? 'Verifying the installer…' : `Downloading and verifying ${info.asset}…`;
+  renderUpdate();
   try {
-    const result = await api.installUpdate();
-    els.updateText.textContent = result.message || 'Installing…';
-    els.updateAction.hidden = true;
-    els.updateClose.hidden = true;
+    const result = await api.downloadUpdate(info.latest, install);
+    state.downloaded = { version: info.latest, message: result.message };
+    state.updateBusy = install;
+    els.releaseStatus.textContent = result.message;
+    els.update.hidden = true;
+    if (els.settings.hidden) ui.toast(result.message);
+    renderUpdate();
   } catch (error) {
-    els.updateText.textContent = 'The update failed';
-    els.updateAction.disabled = false;
-    ui.toast(error.message || 'The update failed');
+    state.updateBusy = false;
+    state.downloaded = null;
+    renderUpdate();
+    els.releaseStatus.textContent = error.message || 'Could not download the update. Try again.';
+    els.releaseStatus.setAttribute('data-error', '');
+    if (els.settings.hidden) ui.toast(els.releaseStatus.textContent);
   }
 }
 
-function openSettings() {
+function showSettingsPage(page) {
+  for (const button of els.settings.querySelectorAll('[data-settings-page]')) {
+    const active = button.dataset.settingsPage === page;
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    panel.hidden = !active;
+    if (active) {
+      button.setAttribute('aria-current', 'page');
+      panel.scrollTop = 0;
+      button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else button.removeAttribute('aria-current');
+  }
+  if (page === 'access' && state.live) refreshMcpStatus();
+  if (page === 'updates') els.update.hidden = true;
+}
+
+function openSettings(page = 'general') {
   const vault = currentVault();
   if (!vault && !state.graph) {
     ui.toast('Open a folder first');
@@ -3221,9 +3232,7 @@ function openSettings() {
   }
   if (vault && state.live) {
     syncAgentHelp(vault);
-    refreshMcpStatus();
     loadAbout();
-    if (prefs.get('cortex.update.auto', true)) checkForUpdates();
     els.settingsReveal.disabled = Boolean(vault.missing);
   } else {
     els.settingsReveal.disabled = true;
@@ -3231,8 +3240,12 @@ function openSettings() {
   syncSettingsViews();
   syncThemeUI();
   syncVisualSettingsUI();
+  els.settings.querySelector('[data-settings-page="access"]').hidden = !vault || !state.live;
+  if (!state.live) els.settingsAbout.textContent = 'Cortex web export';
   els.settings.hidden = false;
-  els.settingsClose.focus();
+  showSettingsPage(page);
+  renderUpdate();
+  els.settings.querySelector('[aria-current="page"]').focus();
 }
 
 function closeSettings() {
@@ -3580,10 +3593,7 @@ async function startTour() {
     ui.toast('Open a folder first');
     return;
   }
-  if (state.editing) {
-    ui.toast('Save or cancel your draft before starting the tour');
-    return;
-  }
+  if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
 
   const previous = {
     vaultId: state.vaultId,
@@ -3800,6 +3810,18 @@ function isTyping() {
 }
 
 function onKeyDown(event) {
+  if (!els.settings.hidden) {
+    if (event.key === 'Escape') closeSettings();
+    if (event.key === 'Tab') {
+      const controls = [...els.settings.querySelectorAll('button:enabled, input:enabled')].filter(el => el.getClientRects().length);
+      const first = controls[0], last = controls.at(-1);
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+    return;
+  }
   if (tour.active) {
     tour.handleKey(event);
     return;
@@ -3830,23 +3852,15 @@ function onKeyDown(event) {
     showLaunch();
     return;
   }
-  if (mod && event.key.toLowerCase() === 'e') {
-    if (!typing || event.shiftKey) {
-      event.preventDefault();
-      if (state.mode === 'notes') {
-        cycleStudioEditorMode();
-      } else if (state.detail && state.live) {
-        if (state.editing) cancelEdit();
-        else requestEdit();
-      }
-      return;
-    }
+  if (mod && event.key.toLowerCase() === 'e' && !typing) {
+    event.preventDefault();
+    requestEdit();
+    return;
   }
   if (event.key === 'Escape') {
     if (els.toolbarMoreMenu && !els.toolbarMoreMenu.hidden) closeToolbarMoreMenu({ restoreFocus: true });
     else if (els.shortcutsModal && !els.shortcutsModal.hidden) closeShortcutsModal();
     else if (els.quickNoteModal && !els.quickNoteModal.hidden) closeQuickNoteModal();
-    else if (!els.settings.hidden) closeSettings();
     else if (!els.compose.hidden) closeCompose();
     else if (state.palette.open) closePalette();
     else if (hasOpenMobileDrawer()) closeMobileDrawers();
@@ -3913,7 +3927,7 @@ function onKeyDown(event) {
 }
 
 function resetCamera() {
-  if (state.mode === 'atlas') return state.atlas?.fit();
+  if (state.mode === 'atlas') return state.atlas?.reset();
   clearFolderFocus({ resetCamera: false });
   clearLocalGraph({ resetCamera: false });
   state.camera.reset(state.mode);
@@ -3975,7 +3989,7 @@ let openToken = 0;
  */
 function hasUnsavedEdits(noteId) {
   if (!state.detail || state.detail.id !== noteId) return false;
-  if (state.editing || state.studio.saving) return true;
+  if (state.studio.saving) return true;
   return state.mode === 'notes' && state.studio.dirty;
 }
 
@@ -4000,7 +4014,6 @@ async function openNote(index, { record = true, reveal = true } = {}) {
   state.detail = detail;
   state.rhoPreviewIndex = index;
   state.draft = detail.raw ?? detail.markdown ?? '';
-  state.editing = false;
   state.studio.dirty = false;
   renderSidebarPinned();
   document.querySelectorAll('.folder-note').forEach((btn) => {
@@ -4033,26 +4046,7 @@ async function getDetail(node) {
 }
 
 function outgoingFromGraph(id) {
-  if (!state.graph) return [];
-  const source = nodeIndex(id);
-  if (source < 0) return [];
-  const seen = new Set([id]);
-  const items = [];
-  for (const edge of state.graph.edges) {
-    if (edge.source !== source) continue;
-    const target = state.graph.nodes[edge.target];
-    if (!target || seen.has(target.id)) continue;
-    seen.add(target.id);
-    items.push({
-      id: target.id,
-      title: target.title,
-      folder: target.folder,
-      weight: edge.weight,
-      snippet: target.excerpt || undefined,
-    });
-    if (items.length >= 24) break;
-  }
-  return items;
+  return ui.outgoingGraphLinks(state.graph, id);
 }
 
 /** Merge graph properties, outgoing links, typed trail and book metadata. */
@@ -4093,7 +4087,7 @@ function extractLocalMentionSnippet(body, needle, fallback = '') {
 
 function localDetail(node) {
   const card = state.graph.structures?.cards?.find((item) => item.id === node.id);
-  const incomingList = state.incoming.get(node.id) || [];
+  const incomingList = state.incoming.get(nodeIndex(node.id)) || [];
   const linkedSourceSet = new Set([node.id]);
   const backlinks = incomingList
     .map(({ source, weight }) => {
@@ -4370,24 +4364,11 @@ function renderPanel(detail, { preserveScroll = null } = {}) {
   syncHistory();
 
   els.panelActions.innerHTML = '';
-  if (state.live) {
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'btn btn-primary';
-    edit.textContent = 'Edit';
-    edit.addEventListener('click', requestEdit);
-    els.panelActions.appendChild(edit);
-  }
   const studioBtn = document.createElement('button');
   studioBtn.type = 'button';
-  studioBtn.className = 'btn';
-  studioBtn.textContent = 'Notes Studio';
-  studioBtn.title = 'Open this note in the full 3-pane Notes Studio (0)';
-  studioBtn.addEventListener('click', () => {
-    if (isMobileViewport()) state.studio.mobileReading = true;
-    setMode('notes');
-    openNoteInStudio(detail.id, { reveal: true });
-  });
+  studioBtn.className = 'btn btn-primary';
+  studioBtn.textContent = isVaultWritable() ? 'Edit in Notes' : 'Open in Notes';
+  studioBtn.addEventListener('click', requestEdit);
   els.panelActions.appendChild(studioBtn);
 
   const collect = document.createElement('button');
@@ -4599,83 +4580,16 @@ function closePanel() {
   setPanelExpanded(false);
   els.panel.hidden = true;
   state.detail = null;
-  state.editing = false;
   state.selected = null;
   if (state.renderer) state.renderer.setFocus(state.hover);
   if (state.atlas) state.atlas.setFocus(null);
 }
 
-function cancelEdit() {
-  if (!state.detail) return;
-  state.editing = false;
-  state.draft = null;
-  renderPanel(state.detail);
-}
-
 function requestEdit() {
-  if (!state.detail || !state.live) return;
-  state.editing = true;
-  state.draft = state.detail.raw ?? state.detail.markdown;
-  els.panelBody.innerHTML = ui.editorHtml(state.detail, state.draft);
-  els.panelActions.innerHTML = '';
-  const save = document.createElement('button');
-  save.type = 'button';
-  save.className = 'btn btn-primary';
-  save.textContent = 'Save';
-  save.addEventListener('click', saveEdits);
-  const cancel = document.createElement('button');
-  cancel.type = 'button';
-  cancel.className = 'btn';
-  cancel.textContent = 'Cancel';
-  cancel.addEventListener('click', cancelEdit);
-  els.panelActions.append(save, cancel);
-  const textarea = document.getElementById('note-editor');
-  if (textarea) {
-    textarea.focus();
-    attachEditor(textarea, {
-      onChange: () => {
-        state.draft = textarea.value;
-      },
-      onSave: saveEdits,
-      onCancel: cancelEdit,
-      getNotes: () => state.graph?.nodes || [],
-      getTags: getAllVaultTags,
-    });
-    const toolbarEl = els.panelBody.querySelector('.editor-bar');
-    if (toolbarEl) initRovingToolbar(toolbarEl);
-    els.panelBody.querySelectorAll('[data-edit-cmd]').forEach((button) => {
-      button.addEventListener('mousedown', (event) => {
-        // Keep focus & text selection inside the textarea when clicking a toolbar button.
-        event.preventDefault();
-      });
-      button.addEventListener('click', () => {
-        const cmd = button.dataset.editCmd;
-        if (cmd === 'slash') openSlashMenu(textarea);
-        else runEditorCommand(textarea, cmd);
-      });
-    });
-  }
-}
-
-async function saveEdits() {
   if (!state.detail) return;
-  const status = document.getElementById('panel-status');
-  if (status) status.textContent = 'Saving…';
-
-  try {
-    const textarea = document.getElementById('note-editor');
-    const content = textarea ? textarea.value : state.draft;
-    const result = await api.saveNote({ id: state.detail.id, content }, state.vaultId);
-    state.cache.delete(state.detail.id);
-    state.version = result.version;
-    await refreshGraph();
-    const index = nodeIndex(result.id);
-    if (index >= 0) await openNote(index);
-    ui.toast('Saved');
-  } catch (error) {
-    if (status) status.textContent = 'Save failed';
-    ui.toast(error.message || 'Could not save');
-  }
+  if (isMobileViewport()) setStudioMobileReading(true);
+  if (state.mode !== 'notes') setMode('notes');
+  state.studio.liveController?.focus();
 }
 
 async function createNote() {
@@ -4698,10 +4612,7 @@ async function openDaily() {
     }
     await openNote(index);
     ui.toast(result.created ? 'Today’s note ready' : 'Today’s note');
-    if (result.created) {
-      if (state.mode === 'notes') setStudioEditorMode('live');
-      else requestEdit();
-    }
+    if (result.created) requestEdit();
   } catch (error) {
     ui.toast(error.message || 'Could not open today’s note');
   }
@@ -4799,15 +4710,6 @@ function getAllVaultTags() {
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
-function effectiveStudioViewMode(mode = state.studio.viewMode) {
-  if (!isVaultWritable()) return 'read';
-  const normalized = mode === 'live' || mode === 'edit' || mode === 'split' || mode === 'read'
-    ? mode
-    : 'live';
-  if (normalized === 'split' && isMobileViewport()) return 'live';
-  return normalized;
-}
-
 function syncStudioMobileReading() {
   if (!els.notesStudio) return;
   const active = Boolean(state.studio.mobileReading && isMobileViewport());
@@ -4836,31 +4738,6 @@ function cleanupStudioCanvas() {
     }
     state.studio.liveController = null;
   }
-  state.studio.activeTextarea = null;
-  if (state.studio.editorHandle) {
-    try {
-      state.studio.editorHandle.destroy();
-    } catch {
-      /* ignore teardown error */
-    }
-    state.studio.editorHandle = null;
-  }
-  if (state.studio.toolbarCleanup) {
-    try {
-      state.studio.toolbarCleanup();
-    } catch {
-      /* ignore teardown error */
-    }
-    state.studio.toolbarCleanup = null;
-  }
-  if (state.studio.bubbleCleanup) {
-    try {
-      state.studio.bubbleCleanup();
-    } catch {
-      /* ignore teardown error */
-    }
-    state.studio.bubbleCleanup = null;
-  }
 }
 
 function filterStudioByTag(tag) {
@@ -4879,14 +4756,10 @@ function initStudioForVault() {
   const nodesById = new Map(state.graph.nodes.map((n) => [n.id, n]));
   const savedTabs = prefs.get(studioTabsKey(), []).filter((id) => nodesById.has(id));
   state.studio.tabs = savedTabs;
-  const savedMode = prefs.get('cortex.studio.viewMode', null);
-  state.studio.viewMode = savedMode === 'live' || savedMode === 'edit' || savedMode === 'split' || savedMode === 'read'
-    ? savedMode
-    : 'live';
   if (!state.studio.activeId || !nodesById.has(state.studio.activeId)) {
     state.studio.activeId = savedTabs[0] || null;
   }
-  if (state.mode === 'notes' && !state.studio.dirty && !state.studio.activeTextarea) {
+  if (state.mode === 'notes' && !state.studio.dirty) {
     ensureStudioActiveNote();
     renderNotesStudio();
   }
@@ -5121,17 +4994,6 @@ function renderNotesStudioHeaderControls() {
     els.notesPinBtn.title = pinned ? 'Unpin note (p)' : 'Pin note to sidebar (p)';
   }
   const pdfSource = isPdfDetail(detail);
-  if (els.notesViewModes) {
-    const writable = isVaultWritable();
-    const activeMode = effectiveStudioViewMode();
-    els.notesViewModes.querySelectorAll('[data-editor-mode]').forEach((btn) => {
-      const mode = btn.dataset.editorMode;
-      const active = !pdfSource && activeMode === mode;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', String(active));
-      btn.disabled = pdfSource || (!writable && mode !== 'read');
-    });
-  }
   if (els.notesSaveStatus) {
     if (pdfSource) {
       els.notesSaveStatus.textContent = 'PDF source';
@@ -5174,15 +5036,12 @@ function renderNotesStudioDocument({ preserveScroll = null } = {}) {
 
   const detail = state.detail;
   const draft = state.draft ?? detail?.raw ?? detail?.markdown ?? '';
-  const effectiveMode = effectiveStudioViewMode();
-  const html = detail && effectiveMode !== 'live' ? prepareStudioProseHtml(draft, detail.title) : '';
+  const html = detail && !isVaultWritable() ? prepareStudioProseHtml(draft, detail.title) : '';
   const fMap = folderColorMap();
   const cIdx = detail ? (fMap.get(detail.folder) ?? 0) : 0;
   const folderRgb = PALETTE[cIdx % PALETTE.length];
 
   ui.renderNotesStudioCanvas(els.notesCanvas, detail, {
-    detail,
-    viewMode: effectiveMode,
     draft,
     markdownHtml: html,
     writable: isVaultWritable(),
@@ -5208,10 +5067,7 @@ function renderNotesStudioDocument({ preserveScroll = null } = {}) {
   els.notesCanvas.querySelectorAll('[data-filter-tag]').forEach((btn) => {
     btn.addEventListener('click', () => filterStudioByTag(btn.dataset.filterTag));
   });
-  els.notesCanvas.querySelectorAll('[data-switch-editor-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => setStudioEditorMode(btn.dataset.switchEditorMode));
-  });
-  els.notesCanvas.querySelectorAll('[data-note-id]').forEach((btn) => {
+  els.notesCanvas.querySelectorAll('button[data-note-id], a[data-note-id]').forEach((btn) => {
     btn.addEventListener('click', () => openNoteInStudio(btn.dataset.noteId));
   });
   els.notesCanvas.querySelectorAll('.confidence-fill[data-confidence]').forEach((bar) => {
@@ -5220,7 +5076,7 @@ function renderNotesStudioDocument({ preserveScroll = null } = {}) {
 
   if (isPdfDetail(detail)) {
     mountStudioPdf(detail, els.notesCanvas.querySelector('#studio-pdf-host'));
-  } else if (effectiveMode === 'live') {
+  } else if (isVaultWritable()) {
     const liveHost = els.notesCanvas.querySelector('#studio-live-host');
     const toolbarEl = els.notesCanvas.querySelector('#studio-editor-bar');
     if (liveHost) {
@@ -5239,47 +5095,6 @@ function renderNotesStudioDocument({ preserveScroll = null } = {}) {
     const proseEl = els.notesCanvas.querySelector('#studio-prose');
     if (proseEl) {
       wireProseInteractions(proseEl, detail.id);
-      // Tag rendered headings for smooth outline scrolling
-      proseEl.querySelectorAll('h1, h2, h3, h4').forEach((hEl, idx) => {
-        hEl.dataset.outlineIdx = String(idx);
-      });
-      if (effectiveMode === 'read' && isVaultWritable()) {
-        proseEl.addEventListener('dblclick', (event) => {
-          if (event.target.closest('button, a, .wikilink, .tally-pip, .task-box')) return;
-          setStudioEditorMode('live');
-        });
-      }
-    }
-
-    const textarea = els.notesCanvas.querySelector('#studio-editor');
-    if (textarea) {
-      state.studio.activeTextarea = textarea;
-      state.studio.editorHandle = attachEditor(textarea, {
-        onChange: () => onStudioEditorInput(textarea),
-        onSave: () => saveStudioDraft({ quiet: false }),
-        onCancel: () => setStudioEditorMode('read'),
-        getNotes: () => state.graph?.nodes || [],
-        getTags: () => getAllVaultTags(),
-      });
-      const toolbarEl = els.notesCanvas.querySelector('.editor-bar');
-      if (toolbarEl) {
-        state.studio.toolbarCleanup = initRovingToolbar(toolbarEl);
-      }
-      els.notesCanvas.querySelectorAll('[data-edit-cmd]').forEach((button) => {
-        button.addEventListener('mousedown', (event) => {
-          event.preventDefault();
-        });
-        button.addEventListener('click', () => {
-          const cmd = button.dataset.editCmd;
-          if (cmd === 'slash') openSlashMenu(textarea);
-          else runEditorCommand(textarea, cmd);
-        });
-      });
-      state.studio.bubbleCleanup = attachSelectionBubble(
-        els.notesCanvas,
-        () => textarea,
-        (cmd) => (cmd === 'slash' ? openSlashMenu(textarea) : runEditorCommand(textarea, cmd)),
-      );
     }
   }
 
@@ -5292,69 +5107,13 @@ function jumpToStudioHeading(headingIdx, heading) {
   if (!els.notesCanvas) return;
   if (isTabletViewport()) closeMobileDrawers();
   const needle = String(heading?.text || '').trim().toLowerCase();
-  const proseEl = els.notesCanvas.querySelector('#studio-prose');
-  if (proseEl) {
-    const targets = proseEl.querySelectorAll('h1, h2, h3, h4');
-    const match = (needle
-      ? [...targets].find((el) => el.textContent.trim().toLowerCase() === needle)
-      : null) || targets[headingIdx];
-    if (match) {
-      match.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      match.classList.remove('is-flash');
-      void match.offsetWidth;
-      match.classList.add('is-flash');
-      return;
-    }
-  }
-  const liveHost = els.notesCanvas.querySelector('#studio-live-host');
-  if (liveHost) {
-    const richTargets = [...liveHost.querySelectorAll('.rich-surface h1, .rich-surface h2, .rich-surface h3, .rich-surface h4')];
-    const richMatch = (needle
-      ? richTargets.find((el) => el.textContent.trim().toLowerCase() === needle)
-      : null) || richTargets[headingIdx];
-    if (richMatch) {
-      richMatch.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      richMatch.classList.remove('is-flash');
-      void richMatch.offsetWidth;
-      richMatch.classList.add('is-flash');
-      return;
-    }
-  }
-  if (liveHost) {
-    const targets = liveHost.querySelectorAll(
-      '.live-block-view h1, .live-block-view h2, .live-block-view h3, .live-block-view h4',
-    );
-    const match = (needle
-      ? [...targets].find((el) => el.textContent.trim().toLowerCase() === needle)
-      : null) || targets[headingIdx];
-    if (match) {
-      match.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      match.classList.remove('is-flash');
-      void match.offsetWidth;
-      match.classList.add('is-flash');
-      return;
-    }
-    const headingBlocks = [...liveHost.querySelectorAll('.live-block.is-heading[data-block-index]')];
-    const targetBlock = headingBlocks[headingIdx];
-    if (targetBlock && state.studio.liveController) {
-      const idx = Number(targetBlock.dataset.blockIndex);
-      if (Number.isFinite(idx)) {
-        state.studio.liveController.focusBlock(idx, { caret: 0 });
-        targetBlock.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-      return;
-    }
-  }
-  const textarea = els.notesCanvas.querySelector('#studio-editor');
-  if (textarea && heading?.line != null) {
-    const lines = textarea.value.split('\n');
-    let offset = 0;
-    for (let i = 0; i < Math.min(heading.line, lines.length); i += 1) {
-      offset += lines[i].length + 1;
-    }
-    textarea.focus();
-    textarea.setSelectionRange(offset, offset);
-  }
+  const targets = els.notesCanvas.querySelectorAll('.studio-doc-title, :is(.studio-prose, .rich-surface) :is(h1,h2,h3,h4)');
+  const match = [...targets].find(el => el.textContent.trim().toLowerCase() === needle) || targets[headingIdx];
+  if (!match) return;
+  match.scrollIntoView({ behavior: state.reducedMotion ? 'instant' : 'smooth', block: 'start' });
+  match.classList.remove('is-flash');
+  void match.offsetWidth;
+  match.classList.add('is-flash');
 }
 
 function renderNotesStudioInspectorPane(headings = null) {
@@ -5435,25 +5194,6 @@ function handleLiveEditorInput(nextRaw) {
   }, 850);
 }
 
-function onStudioEditorInput(textarea) {
-  state.draft = textarea.value;
-  state.studio.dirty = true;
-  renderNotesStudioHeaderControls();
-  renderNotesStudioTabsBar();
-  syncStudioLiveMetricsAndOutline(state.draft);
-
-  // Live split preview: update right-hand prose immediately without touching the textarea!
-  const proseEl = els.notesCanvas?.querySelector('#studio-prose');
-  if (proseEl && state.detail) {
-    proseEl.innerHTML = prepareStudioProseHtml(state.draft, state.detail.title);
-    wireProseInteractions(proseEl, state.detail.id);
-  }
-
-  clearTimeout(state.studio.autoSaveTimer);
-  state.studio.autoSaveTimer = setTimeout(() => {
-    saveStudioDraft({ quiet: true });
-  }, 850);
-}
 
 let studioSaveError = '';
 
@@ -5470,6 +5210,10 @@ const flushStudioDraft = createDraftWriter(() => state.draft, async (content) =>
     const idx = nodeIndex(noteId);
     if (idx >= 0) {
       const node = state.graph.nodes[idx];
+      if (fresh.title && fresh.title !== node.title) {
+        node.title = fresh.title;
+        buildLookup();
+      }
       node.words = fresh.words;
       node.tags = fresh.tags || [];
       node.properties = properties;
@@ -5481,6 +5225,11 @@ const flushStudioDraft = createDraftWriter(() => state.draft, async (content) =>
     if (idx >= 0) {
       const node = state.graph.nodes[idx];
       node.properties = properties;
+      const title = localvault.markdownTitle(content, noteId.split('/').pop());
+      if (typeof title === 'string' && node.title !== title) {
+        node.title = title;
+        buildLookup();
+      }
       if (state.detail?.id === noteId) state.detail = enrichDetail(localDetail(node));
     }
   }
@@ -5549,40 +5298,6 @@ async function saveStudioDraft({ quiet = true } = {}) {
   const ok = await promise;
   if (!ok && !quiet) ui.toast(studioSaveError || 'Could not save note');
   return ok;
-}
-
-function setStudioEditorMode(mode) {
-  if (isPdfDetail(state.detail)) {
-    ui.toast('PDF sources open in the PDF reader');
-    return;
-  }
-  let valid = mode === 'live' || mode === 'edit' || mode === 'split' || mode === 'read' ? mode : 'live';
-  if (!isVaultWritable() && valid !== 'read') {
-    ui.toast('This vault is open read-only');
-    return;
-  }
-  if (valid === 'split' && isMobileViewport()) {
-    valid = 'live';
-  }
-  if (state.studio.dirty) {
-    saveStudioDraft({ quiet: true });
-  }
-  state.studio.viewMode = valid;
-  prefs.set('cortex.studio.viewMode', valid);
-  renderNotesStudioHeaderControls();
-  renderNotesStudioDocument();
-  if (valid === 'edit' || valid === 'split') {
-    const ta = els.notesCanvas?.querySelector('#studio-editor');
-    if (ta) ta.focus();
-  }
-}
-
-function cycleStudioEditorMode() {
-  const order = isMobileViewport() ? ['live', 'edit', 'read'] : ['live', 'edit', 'read', 'split'];
-  const current = effectiveStudioViewMode();
-  const idx = order.indexOf(current);
-  const next = order[(idx + 1) % order.length];
-  setStudioEditorMode(next);
 }
 
 function setStudioScope(scope) {
@@ -5704,11 +5419,6 @@ function wireNotesStudioEvents() {
       state.studio.inspectorCollapsed = true;
       prefs.set('cortex.studio.inspectorCollapsed', true);
       renderNotesStudio();
-    });
-  }
-  if (els.notesViewModes) {
-    els.notesViewModes.querySelectorAll('[data-editor-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => setStudioEditorMode(btn.dataset.editorMode));
     });
   }
   if (els.notesPinBtn) {
@@ -6002,7 +5712,7 @@ async function createNoteWithTemplate({ title, folder = '', template = 'blank', 
       if (index >= 0) {
         setMode('notes');
         await openNote(index);
-        setStudioEditorMode('live');
+        requestEdit();
         ui.toast(`Created “${title}”`);
       }
     } catch (error) {
@@ -6019,7 +5729,7 @@ async function createNoteWithTemplate({ title, folder = '', template = 'blank', 
       if (index >= 0) {
         setMode('notes');
         await openNote(index);
-        setStudioEditorMode('live');
+        requestEdit();
         ui.toast(`Created “${title}”`);
       }
     } catch (error) {
@@ -6058,7 +5768,7 @@ async function createNoteWithTemplate({ title, folder = '', template = 'blank', 
     buildLookup();
     setMode('notes');
     await openNote(0);
-    setStudioEditorMode('live');
+    requestEdit();
     ui.toast(`Created “${title}” (saved in browser)`);
   }
 }
@@ -6246,15 +5956,12 @@ function buildPaletteCommands() {
     },
     {
       kind: 'command',
-      id: 'cmd:studio:mode',
-      title: 'Cycle editor mode (Live · Source · Read · Split)',
-      subtitle: 'Switch between Obsidian Live Preview, source editor, reading view, and side-by-side split',
-      keywords: 'editor live split preview read source mode',
+      id: 'cmd:studio:edit',
+      title: 'Focus note editor',
+      subtitle: 'Open the selected note in Notes',
+      keywords: 'editor writing',
       shortcut: key('E'),
-      run: () => {
-        if (state.mode !== 'notes') setMode('notes');
-        cycleStudioEditorMode();
-      },
+      run: requestEdit,
     },
     {
       kind: 'command',

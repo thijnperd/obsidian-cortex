@@ -153,7 +153,7 @@ export function decodeWikiLinks(markdown) {
 /** Build the Markdown string handed to Tiptap, plus the preserved envelope. */
 export function documentToRichInput(raw) {
   const parts = splitDocument(raw);
-  return { parts, editorMarkdown: encodeWikiLinks(protectMathBlocks(parts.body)) };
+  return { parts, editorMarkdown: encodeWikiLinks(protectMathBlocks(parts.titleLine + parts.body)) };
 }
 
 function normalizeBodyEnding(nextBody, originalBody) {
@@ -164,15 +164,13 @@ function normalizeBodyEnding(nextBody, originalBody) {
   return hadTrailingNewline ? `${trimmed}\n` : trimmed;
 }
 
-/**
- * Rejoin frontmatter and H1 with the edited body. The original envelope is
- * authoritative, so Tiptap never rewrites YAML or the document title.
- */
+/** Keep the YAML envelope outside Tiptap. The leading H1 belongs to the page. */
 export function richOutputToDocument(raw, editorMarkdown) {
-  const { parts } = documentToRichInput(raw);
+  const { frontmatter, titleLine, body } = splitDocument(raw);
   const decoded = restoreMathBlocks(decodeWikiLinks(editorMarkdown));
-  const body = normalizeBodyEnding(decoded, parts.body);
-  return joinDocument({ frontmatter: parts.frontmatter, titleLine: parts.titleLine, body });
+  const content = normalizeBodyEnding(decoded, titleLine + body);
+  const lineEnding = raw.includes('\r\n') ? '\r\n' : '\n';
+  return joinDocument({ frontmatter, body: content.replace(/\r?\n/g, lineEnding) });
 }
 
 /** Plain text for slash-command filtering and outline scans. */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 
-import { buildLocalVault, extractNoteProperties, LIMITS } from '../web/js/localvault.js';
+import { buildLocalVault, extractNoteProperties, markdownTitle, LIMITS } from '../web/js/localvault.js';
 
 /**
  * A stand-in for a browser File. `webkitRelativePath` is what a folder picker
@@ -383,4 +383,10 @@ test('PDF-only selections are accepted, and invalid PDFs are rejected', async ()
     buildLocalVault([pdfFile('Books/NotPdf.pdf', 'hello')]),
     /not a PDF/,
   );
+});
+
+test('edited page headings respect YAML titles and file-name fallbacks', () => {
+  assert.equal(markdownTitle('---\r\ntitle: "Custom"\r\n---\r\n# Edited\r\n', 'File'), 'Custom');
+  assert.equal(markdownTitle('# Edited\n\nBody', 'File'), 'Edited');
+  assert.equal(markdownTitle('Body', 'File'), 'File');
 });

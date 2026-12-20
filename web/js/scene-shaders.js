@@ -4,7 +4,7 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 color;
 layout(location=2) in vec2 spec;
 uniform mat4 uViewProj;
-uniform float uTime, uPixel, uDistance;
+uniform float uTime, uPixel, uDistance, uOrbital;
 out vec3 light;
 out float soft;
 void main(){
@@ -13,6 +13,14 @@ void main(){
   float pixelSize = spec.x * uPixel * clamp(uDistance / max(.1,p.w), .5, 2.);
   gl_PointSize = max(pixelSize,1.);
   light = color * min(1.,pixelSize) * (.88+.12*sin(uTime*1.5+position.x*256.));
+  if (uOrbital > .5) {
+    // Animate illumination only. The selectable stars stay on their tracks.
+    float radius = length(position);
+    float phase = atan(position.z,position.x) - uTime*.32 + radius*13.;
+    float wave = pow(max(0.,cos(phase*2.)),12.);
+    float depth = clamp(uDistance / max(.1,p.w), .5, 1.45);
+    light *= depth * (.76 + 1.85*wave);
+  }
   soft = spec.y;
 }`;
 
@@ -204,7 +212,7 @@ void main(){
   uv=corner;
   float breath=1.+.018*sin(uTime*.7);
   vec4 eye=uView*vec4(0.,0.,0.,1.);
-  gl_Position=uProjection*(eye+vec4(corner*.27*breath,0.,1.));
+  gl_Position=uProjection*(eye+vec4(corner*.32*breath,0.,0.));
 }`;
 
 export const RHO_FS = `#version 300 es
@@ -215,7 +223,7 @@ uniform float uTime;
 void main(){
   vec2 p=uv*2.35;
   float r=length(p);
-  if(r>2.05) discard;
+  if(r>2.3) discard;
   vec3 col=vec3(0.);
   float alpha=0.;
   if(r>1.015){
@@ -223,12 +231,16 @@ void main(){
     float reticle=exp(-abs(r-1.58)*78.)*.30;
     float ticks=step(.80,fract(a*24./6.2831853))*exp(-abs(r-1.62)*150.)*.46;
     float fine=step(.90,fract(a*72./6.2831853))*exp(-abs(r-1.44)*170.)*.22;
-    float halo=exp(-r*2.6)*.07;
-    col=vec3(.88,.93,1.)*(reticle+ticks+fine+halo);
+    float halo=exp(-(r-1.)*4.3)*.32;
+    float arc=pow(max(0.,cos(a*3.+uTime*.28)),5.);
+    float band=exp(-abs(r-1.23)*85.)*(.06+arc*.85);
+    float corona=halo*(.86+.14*cos(a*14.-uTime*.6));
+    col=vec3(.88,.93,1.)*(reticle+ticks+fine+corona+band);
     alpha=0.;
   } else {
     float disc=sqrt(max(0.,1.-r*r));
     vec3 n=vec3(p,disc);
+    n.xy=mat2(.96,-.28,.28,.96)*n.xy;
     float a=uTime*.14;
     vec3 q=vec3(n.x*cos(a)-n.z*sin(a),n.y,n.x*sin(a)+n.z*cos(a));
     float latC=q.y*6.0;
@@ -239,7 +251,9 @@ void main(){
     float grid=clamp(lat+lon,0.,1.)*(.34+.66*rim);
     float shade=.5+.5*n.z;
     vec3 base=mix(vec3(.012,.015,.02),vec3(.052,.066,.082),shade);
-    float scan=smoothstep(.085,0.,abs(q.y-(fract(uTime*.17)*2.-1.)))*.16;
+    float scan=(1.-smoothstep(.0,.085,abs(q.y-(fract(uTime*.12)*2.-1.))))*.20;
+    float limb=exp(-abs(1.-r)*68.);
+    base+=vec3(.7,.82,1.)*(limb*.65+pow(1.-disc,1.3)*.18);
     col=base*.84+vec3(.92,.96,1.)*(grid*.96+rim*.58+scan);
     alpha=.84;
   }

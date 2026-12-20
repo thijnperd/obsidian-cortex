@@ -205,6 +205,11 @@ export function extractNoteProperties(rawText) {
   return properties;
 }
 
+export function markdownTitle(raw, fallback) {
+  const { frontmatter, body } = splitFrontmatter(raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
+  return frontmatterValue(frontmatter, 'title') || titleOf(body, fallback);
+}
+
 function titleOf(body, fallback) {
   const heading = body.match(/^\s{0,3}#\s+(.+)$/m);
   return heading ? heading[1].trim() : fallback;

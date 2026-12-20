@@ -3,6 +3,7 @@
 
 import { escapeHtml } from './markdown.js';
 import { key } from './platform.js';
+import { splitDocument } from './live-editor.js';
 
 export function setStats(meta, overview = false) {
   const element = document.getElementById('stats');
@@ -209,6 +210,41 @@ export function filterBooks(books = [], filter = 'all') {
     return books.filter((book) => !book.isPdf && book.status === filter);
   }
   return books;
+}
+
+/** Incoming graph edges grouped by target node index. */
+export function incomingGraphEdges(graph) {
+  const incoming = new Map();
+  for (const edge of graph?.edges || []) {
+    const list = incoming.get(edge.target) || [];
+    list.push({ source: edge.source, weight: edge.weight });
+    incoming.set(edge.target, list);
+  }
+  return incoming;
+}
+
+/** Outgoing graph links for note `id`, deduplicated and capped at 24. */
+export function outgoingGraphLinks(graph, id) {
+  if (!graph) return [];
+  const source = graph.nodes.findIndex((node) => node.id === id);
+  if (source < 0) return [];
+  const seen = new Set([id]);
+  const items = [];
+  for (const edge of graph.edges || []) {
+    if (edge.source !== source) continue;
+    const target = graph.nodes[edge.target];
+    if (!target || seen.has(target.id)) continue;
+    seen.add(target.id);
+    items.push({
+      id: target.id,
+      title: target.title,
+      folder: target.folder,
+      weight: edge.weight,
+      snippet: target.excerpt || undefined,
+    });
+    if (items.length >= 24) break;
+  }
+  return items;
 }
 
 export function renderPinnedSidebar(
@@ -885,15 +921,15 @@ export function editorToolbarHtml() {
         ['bold', 'i-bold', `Bold (${key('B')})`],
         ['italic', 'i-italic', `Italic (${key('I')})`],
         ['code', 'i-code', `Inline code (${key('E')})`],
-        ['heading', 'i-heading', `Heading (${key('2')})`],
+        ['heading', 'i-heading', `Heading 2`],
       ],
     },
     {
       label: 'Lists & Links',
       tools: [
         ['bullet', 'i-list', 'Bullet list'],
-        ['task', 'i-checklist', `Task checkbox (${key('L')})`],
-        ['wikilink', 'i-link', `Link to note [[ (${key('K')})`],
+        ['task', 'i-checklist', `Task list`],
+        ['wikilink', 'i-link', `Link to note [[`],
       ],
     },
     {
@@ -920,21 +956,6 @@ export function editorToolbarHtml() {
       return `<div class="editor-tool-group" role="group" aria-label="${escapeHtml(label)}">${buttons}</div>`;
     })
     .join('<span class="editor-sep" role="separator" aria-orientation="vertical"></span>');
-}
-
-export function editorHtml(detail, draft) {
-  const bar = editorToolbarHtml();
-  return `
-    <div class="panel-article panel-article-edit">
-      <p class="note-crumb">Editing · ${escapeHtml(detail.folder)}</p>
-      <h1 class="note-title">${escapeHtml(detail.title)}</h1>
-      <div class="editor-bar" role="toolbar" aria-label="Markdown formatting">${bar}</div>
-      <div class="editor-host">
-        <textarea class="editor" id="note-editor" spellcheck="false" aria-label="Note source" aria-describedby="editor-hint">${escapeHtml(draft)}</textarea>
-      </div>
-      <p class="editor-hint" id="editor-hint">Type <code>[[</code> to link notes · <code>/</code> for commands · ${key('L')} task · ${key('S')} save · Esc cancel</p>
-    </div>
-  `;
 }
 
 /**
@@ -1192,7 +1213,6 @@ export function renderNotesStudioCanvas(
   container,
   detail,
   {
-    viewMode = 'live',
     draft = '',
     markdownHtml = '',
     writable = false,
@@ -1212,7 +1232,7 @@ export function renderNotesStudioCanvas(
   const isPdf = detail.kind === 'pdf' || /\.pdf$/i.test(detail.id || '');
   const words = Number(detail.words) || 0;
   const readMin = Math.max(1, Math.round(words / 200));
-  const outLinks = (detail.links || []).length;
+  const outLinks = (detail.outgoing || detail.links || []).length;
   const inLinks = (detail.backlinks || []).length;
   const totalLinks = outLinks + inLinks;
   const tagsHtml = (detail.tags || [])
@@ -1240,7 +1260,7 @@ export function renderNotesStudioCanvas(
           <span>${escapeHtml(detail.folder || 'root')}</span>
         </button>
         <span class="studio-crumb-sep">/</span>
-        <span class="studio-note-crumb">${escapeHtml(detail.path || detail.id)}</span>
+        <span class="studio-note-crumb">${escapeHtml((detail.path || detail.id).split('/').pop())}</span>
       </div>
       <div class="studio-meta-row">
         <span>${escapeHtml(detail.created || 'Undated')}</span>
@@ -1255,23 +1275,20 @@ export function renderNotesStudioCanvas(
     </div>
   `;
 
-  const titleHtml = `<h1 class="studio-doc-title studio-live-title">${escapeHtml(detail.title)}</h1>`;
-  const docTopWithTitle = docTopHtml.replace('<div class="studio-meta-row">', `${titleHtml}\n      <div class="studio-meta-row">`);
-  const headerHtmlForEditing = `
-    <header class="studio-doc-head studio-doc-head-edit">
-      ${docTopWithTitle}
-      ${propsHtml}
-    </header>
-  `;
-  const headerHtml = `
+  const hasPageHeading = writable && splitDocument(draft).titleLine;
+  const pageHeader = `
     <header class="studio-doc-head">
       ${docTopHtml}
-      ${propsHtml}
+      <div class="page-controls">
+        ${propsHtml ? `<details class="page-properties"><summary>Properties (${props.length})</summary>${propsHtml}</details>` : ''}
+        ${writable ? `<details class="page-tools">
+          <summary>Formatting</summary>
+          <div class="editor-bar studio-editor-bar" id="studio-editor-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Formatting">${editorToolbarHtml()}</div>
+        </details>` : ''}
+      </div>
     </header>
+    ${hasPageHeading ? '' : `<h1 class="studio-doc-title studio-live-title">${escapeHtml(detail.title)}</h1>`}
   `;
-
-  const effectiveMode = !writable ? 'read' : viewMode;
-
   let bodyHtml = '';
   if (isPdf) {
     bodyHtml = `
@@ -1286,56 +1303,18 @@ export function renderNotesStudioCanvas(
         <div class="studio-pdf-host" id="studio-pdf-host"></div>
       </article>
     `;
-  } else if (effectiveMode === 'live') {
+  } else if (writable) {
     bodyHtml = `
       <article class="studio-article studio-article-live">
-        ${headerHtmlForEditing}
-        <div class="editor-bar studio-editor-bar" id="studio-editor-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Markdown formatting">${editorToolbarHtml()}</div>
+        ${pageHeader}
         <div class="studio-live-host" id="studio-live-host"></div>
       </article>
     `;
-  } else if (effectiveMode === 'read') {
-    const editPrompt = writable
-      ? `<div class="studio-read-bar">` +
-        `<h1 class="studio-doc-title">${escapeHtml(detail.title)}</h1>` +
-        `<button type="button" class="text-button studio-quick-edit" data-switch-editor-mode="live" title="Switch to Live Preview editor (${key('E')})">Edit (${escapeHtml(key('E'))})</button>` +
-        `</div>`
-      : `<h1 class="studio-doc-title">${escapeHtml(detail.title)}</h1>`;
-
-    bodyHtml = `
-      <article class="studio-article studio-article-read">
-        ${headerHtml}
-        ${editPrompt}
-        <div class="prose studio-prose" id="studio-prose">${markdownHtml}</div>
-      </article>
-    `;
-  } else if (effectiveMode === 'split') {
-    bodyHtml = `
-      <div class="studio-split-layout">
-        <section class="studio-editor-col" aria-label="Markdown editor">
-          ${headerHtmlForEditing}
-          <div class="editor-bar studio-editor-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Markdown formatting">${editorToolbarHtml()}</div>
-          <div class="editor-host studio-editor-host">
-            <textarea class="editor studio-editor" id="studio-editor" spellcheck="false" aria-label="Note Markdown source">${escapeHtml(draft)}</textarea>
-          </div>
-          <p class="editor-hint studio-editor-hint">Auto-saving enabled · <code>[[</code> link note · <code>/</code> slash menu · ${key('L')} toggle checkbox · ${key('E')} cycle mode</p>
-        </section>
-        <section class="studio-preview-col" aria-label="Live preview">
-          <div class="studio-preview-kicker">Live preview · interactive tasks &amp; tallies</div>
-          <h1 class="studio-doc-title">${escapeHtml(detail.title)}</h1>
-          <div class="prose studio-prose" id="studio-prose">${markdownHtml}</div>
-        </section>
-      </div>
-    `;
   } else {
     bodyHtml = `
-      <article class="studio-article studio-article-edit">
-        ${headerHtmlForEditing}
-        <div class="editor-bar studio-editor-bar" role="toolbar" focusgroup="toolbar wrap" aria-label="Markdown formatting">${editorToolbarHtml()}</div>
-        <div class="editor-host studio-editor-host">
-          <textarea class="editor studio-editor studio-editor-full" id="studio-editor" spellcheck="true" aria-label="Note Markdown source">${escapeHtml(draft)}</textarea>
-        </div>
-        <p class="editor-hint studio-editor-hint">Auto-saving enabled · <code>[[</code> link note · <code>/</code> slash commands · ${key('L')} toggle checkbox · Alt+↑/↓ move line · ${key('E')} read mode</p>
+      <article class="studio-article studio-article-read">
+        ${pageHeader}
+        <div class="prose studio-prose" id="studio-prose">${markdownHtml}</div>
       </article>
     `;
   }

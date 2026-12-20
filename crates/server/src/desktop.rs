@@ -83,14 +83,14 @@ pub fn open_window(url: &str, width: u32, height: u32) -> Option<Child> {
 pub async fn pick_folder() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        return tokio::task::spawn_blocking(|| {
+        tokio::task::spawn_blocking(|| {
             rfd::FileDialog::new()
                 .set_title("Open a Markdown folder")
                 .pick_folder()
         })
         .await
         .ok()
-        .flatten();
+        .flatten()
     }
     #[cfg(target_os = "macos")]
     {
@@ -147,11 +147,11 @@ pub async fn pick_folder() -> Option<PathBuf> {
 pub fn browser_label() -> String {
     #[cfg(any(windows, target_os = "macos"))]
     {
-        return if cfg!(windows) {
+        if cfg!(windows) {
             "WebView2 (native window)".to_string()
         } else {
             "WKWebView (native window)".to_string()
-        };
+        }
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     match chromium_candidates().first() {

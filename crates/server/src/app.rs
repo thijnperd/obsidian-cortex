@@ -386,7 +386,7 @@ pub async fn serve_with(
         .route("/api/vaults/agents", post(api_vault_agents))
         .route("/api/reveal", post(api_reveal))
         .route("/api/about", get(api_about))
-        .route("/api/update", get(api_update).post(api_install_update))
+        .route("/api/update", get(api_update).post(api_download_update))
         .route("/api/pick-folder", post(api_pick_folder))
         .route("/api/mcp/status", get(api_mcp_status))
         .route("/api/mcp/test", post(api_mcp_test))
@@ -987,7 +987,13 @@ async fn api_about(State(state): State<AppState>) -> Response {
     )
 }
 
-async fn api_update(State(state): State<AppState>) -> Response {
+#[derive(Deserialize)]
+struct UpdateQuery {
+    #[serde(default)]
+    refresh: bool,
+}
+
+async fn api_update(State(state): State<AppState>, Query(query): Query<UpdateQuery>) -> Response {
     if state.config.offline {
         return json_response(
             StatusCode::OK,
@@ -995,7 +1001,7 @@ async fn api_update(State(state): State<AppState>) -> Response {
         );
     }
     if let Some((checked, info)) = state.update.read().await.clone() {
-        if checked.elapsed() < UPDATE_TTL {
+        if !query.refresh && checked.elapsed() < UPDATE_TTL {
             return json_response(
                 StatusCode::OK,
                 serde_json::to_string(&info).unwrap_or_default(),
@@ -1013,7 +1019,7 @@ async fn api_update(State(state): State<AppState>) -> Response {
     )
 }
 
-async fn api_install_update(
+async fn api_download_update(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: String,
@@ -1031,8 +1037,20 @@ async fn api_install_update(
             .to_string(),
         );
     }
-    let _ = body;
-    let result = tokio::task::spawn_blocking(update::install).await;
+    #[derive(Deserialize)]
+    struct Request {
+        version: String,
+        install: bool,
+    }
+    let Ok(request) = serde_json::from_str::<Request>(&body) else {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({"error":"Choose a release first"}).to_string(),
+        );
+    };
+    let result =
+        tokio::task::spawn_blocking(move || update::download(&request.version, request.install))
+            .await;
     match result {
         Ok(Ok(message)) => json_response(
             StatusCode::OK,
@@ -1044,7 +1062,7 @@ async fn api_install_update(
         ),
         Err(_) => json_response(
             StatusCode::INTERNAL_SERVER_ERROR,
-            json!({ "error": "The installer stopped unexpectedly", "code": "update_failed" })
+            json!({ "error": "The update stopped unexpectedly", "code": "update_failed" })
                 .to_string(),
         ),
     }

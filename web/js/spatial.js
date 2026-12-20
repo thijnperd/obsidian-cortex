@@ -17,6 +17,14 @@ export function galaxyPoint(radius, phase, height) {
   return [Math.cos(angle) * radius, height, Math.sin(angle) * radius];
 }
 
+// Notes and particles share the same orbital plane, including during picking.
+function rhoPoint(track, radius, angle, height) {
+  const tilt = .24 * Math.sin(track * 2.4 + .4);
+  const x = radius * Math.cos(angle);
+  const z = radius * Math.sin(angle);
+  return [x, z * Math.sin(tilt) + height, z * Math.cos(tilt)];
+}
+
 export function spatialLayout(nodes, mode) {
   const out = new Float32Array(nodes.length * 3);
   const groups = new Map();
@@ -43,7 +51,7 @@ export function spatialLayout(nodes, mode) {
         const a = offset + TAU * k / ids.length;
         const r = Math.min(.995, rhoRadius + (hash(key + '~') - .5) * .06);
         const y = (hash(key + '?') - .5) * .06;
-        out.set([r * Math.cos(a), y, r * Math.sin(a)], 3 * i);
+        out.set(rhoPoint(j, r, a, y), 3 * i);
       } else {
         const r = .29 + .79 * hash(key);
         const phase = j % 4 * Math.PI / 2 - .45 + .43 * (hash(key + '#') - .5);
@@ -99,7 +107,7 @@ export function buildParticles(mode, vertices, faces, folders, palette) {
     }
   } else if (look === 'orbits') {
     // Limit track decoration even when the vault has thousands of folders.
-    const tracks = Math.min(folders.length, 32);
+    const tracks = Math.min(folders.length, 64);
     for (let j = 0; j < tracks; j++) {
       const radius = orbitRadius(j, folders.length);
       const color = palette[folders[j].color % palette.length];
@@ -124,7 +132,7 @@ export function buildParticles(mode, vertices, faces, folders, palette) {
     // silver orbit built from a crisp core strand and a wider dust strand,
     // with regular tick beads and a central wireframe globe drawn by RHO_FS.
     const white = [1, 1, 1], silver = [.88, .92, .98], steel = [.60, .66, .76], ash = [.4, .45, .54];
-    const tracks = Math.min(folders.length, 32);
+    const tracks = Math.min(folders.length, 64);
     // Outer halo: sparse digital dust filling the space between the rings.
     for (let i = 0; i < 9000; i++) {
       const r = .12 + sample() ** .8 * .99;
@@ -134,7 +142,18 @@ export function buildParticles(mode, vertices, faces, folders, palette) {
       put(r * Math.cos(a), y, r * Math.sin(a), i % 3 ? steel : silver,
         .5 + bright * 1.05, (.05 + bright * .44) * (1 - r / 1.28));
     }
-    for (let j = 0; j < tracks; j++) {
+    // A broad, sparse volume of distant stars gives the camera parallax.
+    for (let i = 0; i < 3000; i++) {
+      const r = 1.4 + sample() * 2.8;
+      const a = sample() * TAU;
+      const h = sample() * 2 - 1;
+      const plane = r * Math.sqrt(1 - h * h);
+      const bright = sample() ** 7;
+      put(plane * Math.cos(a), r * h, plane * Math.sin(a), silver,
+        .8 + bright * 2.4, .14 + bright * .6);
+    }
+    for (let track = 0; track < tracks; track++) {
+      const j = Math.floor(track * folders.length / tracks);
       const radius = folders.length <= 1 ? .66 : .34 + .64 * j / (folders.length - 1);
       const tone = j % 3 === 0 ? white : j % 3 === 1 ? silver : steel;
       const steps = Math.floor(32000 / tracks);
@@ -147,10 +166,10 @@ export function buildParticles(mode, vertices, faces, folders, palette) {
         const y = (sample() - .5) * (core ? .008 : .02);
         const bead = i % tickEvery === 0;
         const tick = i % tickEvery === 1 && j % 2 === 0;
-        put(r * Math.cos(a), y, r * Math.sin(a),
+        put(...rhoPoint(j, r, a, y),
           bead ? white : tick ? ash : tone,
-          bead ? 1.85 + sample() * 1.0 : tick ? 3.2 : .5 + sample() * .55,
-          bead ? .95 : tick ? .34 : (core ? .38 + sample() * .28 : .15 + sample() * .18));
+          bead ? 2.1 + sample() : tick ? 3.2 : core ? .68 + sample() * .55 : 6 + sample() * 10,
+          bead ? .95 : tick ? .34 : (core ? .38 + sample() * .28 : .014 + sample() * .023));
       }
     }
     // Inner data dust: tight beaded bands just outside the wireframe globe.

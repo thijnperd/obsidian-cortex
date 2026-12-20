@@ -604,10 +604,11 @@ async function main() {
     await page.goto(appServer.url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.getElementById('boot')?.hidden === true, { timeout: 15000 });
 
-    // 2. Visit all 7 views and verify real DOM/canvas activation.
+    // 2. Visit all 8 views and verify real DOM/canvas activation.
     const views = [
       { mode: 'notes', check: () => !document.getElementById('notes-studio')?.hidden },
       { mode: 'universe', check: () => !document.getElementById('stage')?.hidden },
+      { mode: 'orbits', check: () => !document.getElementById('stage')?.hidden },
       { mode: 'brain', check: () => !document.getElementById('stage')?.hidden },
       { mode: 'replay', check: () => !document.getElementById('replay')?.hidden },
       { mode: 'atlas', check: () => !document.getElementById('atlas')?.hidden },
@@ -621,6 +622,17 @@ async function main() {
         view.mode,
       );
       await page.waitForFunction(view.check, { timeout: 8000 });
+      if (view.mode === 'atlas') {
+        await page.locator('#map-zoom-in').click();
+        await page.locator('#map-zoom-out').click();
+        await page.locator('#map-reset').click();
+      }
+      if (view.mode === 'universe') {
+        if (await page.locator('#panel-close').isVisible()) await page.locator('#panel-close').click();
+        await page.locator('#map-looks [data-galaxy-look="rho"]').click();
+        await page.locator('#rho-preview').waitFor({ state: 'visible' });
+        await page.locator('#map-looks [data-galaxy-look="classic"]').click();
+      }
     }
 
     if (appServer.isNewBuild) {
@@ -707,13 +719,14 @@ async function main() {
       targetNoteId,
     );
 
-    await page.locator('[data-editor-mode="edit"]').click();
-    const editor = page.locator('#studio-editor');
+    assert.equal(await page.locator('[data-editor-mode], #studio-editor').count(), 0);
+    const editor = page.locator('#studio-live-host .rich-editor-content');
     await editor.waitFor({ state: 'visible' });
     const sentinel = `SMOKE_PERSIST_${Date.now()}`;
-    const existingText = await editor.inputValue();
-    await editor.fill(`${existingText}\n\n${sentinel}`);
     await editor.focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText(sentinel);
 
     const saveRespPromise = page.waitForResponse(
       (res) => res.url().includes('/api/note') && res.request().method() === 'POST',
@@ -735,15 +748,13 @@ async function main() {
       (id) => document.querySelector('#notes-canvas .studio-doc-top')?.getAttribute('data-note-id') === id,
       targetNoteId,
     );
-    await page.locator('[data-editor-mode="read"]').click();
     await page.waitForFunction(
-      (token) => document.getElementById('studio-prose')?.textContent?.includes(token),
+      (token) => document.querySelector('#studio-live-host .rich-editor-content')?.textContent?.includes(token),
       sentinel,
       { timeout: 10000 },
     );
 
-    // 3b. Verify Live Preview (#studio-live-host) block editing and Ctrl+S save.
-    await page.locator('[data-editor-mode="live"]').click();
+    // 3b. The reloaded page is immediately editable.
     const liveHost = page.locator('#studio-live-host');
     await liveHost.waitFor({ state: 'visible' });
     const richEditor = liveHost.locator('.rich-editor-content');
@@ -768,6 +779,9 @@ async function main() {
     await page.locator('#settings-button').click();
     await page.waitForFunction(() => document.getElementById('settings')?.hidden === false);
     if (appServer.isNewBuild) {
+      await page.locator('[data-settings-page="updates"]').click();
+      await page.waitForFunction(() => document.getElementById('settings-update').disabled);
+      assert.equal(await page.locator('#release-download').isVisible(), false);
       const autoUpdate = page.locator('#settings-auto-update');
       assert.equal(await autoUpdate.isChecked(), true);
       await autoUpdate.uncheck();
@@ -777,6 +791,29 @@ async function main() {
     }
     await page.locator('#settings-close').click();
     await page.waitForFunction(() => document.getElementById('settings')?.hidden === true);
+
+    // Exercise a new Windows release without downloading or launching real software.
+    if (appServer.isNewBuild) {
+      const requests = [];
+      await page.route('**/api/about', route => route.fulfill({ json: { version: '3.0.1', port: 8080, offline: false } }));
+      await page.route('**/api/update*', route => {
+        const request = route.request();
+        if (request.method() === 'GET') return route.fulfill({ json: {
+          available: true, latest: '3.0.2', asset: 'CortexSetup-3.0.2.exe', can_install: true,
+        } });
+        requests.push([request.headers()['x-cortex'], request.postDataJSON()]);
+        return route.fulfill({ json: { message: 'Verified and saved to Downloads' } });
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('#update-action').click();
+      await page.locator('#release-download').click();
+      await page.locator('#release-install').waitFor({ state: 'visible' });
+      assert.match(await page.locator('#release-status').textContent(), /Verified and saved/);
+      assert.deepEqual(requests, [['write', { version: '3.0.2', install: false }]]);
+      await page.keyboard.press('Escape');
+      await page.unroute('**/api/about');
+      await page.unroute('**/api/update*');
+    }
 
     // 5. Verify landing site (site/index.html) tabs and OG social preview image.
     await page.goto(siteServer.url, { waitUntil: 'domcontentloaded' });
@@ -894,7 +931,6 @@ async function main() {
       await mobilePage.locator('#notes-canvas').waitFor({ state: 'visible' });
 
       // Live Preview (Tiptap rich text) on mobile
-      await mobilePage.locator('[data-editor-mode="live"]').tap();
       const mobileRich = mobilePage.locator('#studio-live-host .rich-editor-content');
       await mobileRich.waitFor({ state: 'visible' });
       await mobileRich.tap();
@@ -1134,7 +1170,7 @@ async function main() {
 
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join(' | ')}`);
     assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join(' | ')}`);
-    console.log(`smoke ok (${opts.bin ? path.basename(opts.bin) : 'mock-web'} + site + mobile + static-pc + static-ios-zip): all 7 views, note & live-preview save, settings, site tabs, iOS/mobile shell, and static PC/iOS vault import passed.`);
+    console.log(`smoke ok (${opts.bin ? path.basename(opts.bin) : 'mock-web'} + site + mobile + static-pc + static-ios-zip): all 8 views, Tiptap save and update download, settings, site tabs, iOS/mobile shell, and static PC/iOS vault import passed.`);
   } finally {
     await browser.close();
     await siteServer.close();
