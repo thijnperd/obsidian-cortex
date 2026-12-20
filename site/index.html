@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
-  <script src="./theme.js?v=4.0.0"></script>
+  <script src="./theme.js?v=4.0.1"></script>
   <meta name="description" content="Cortex turns a folder of Markdown into a deterministic 3D brain you can see, compares your sources into decision trails, and exposes an agent-safe MCP server." />
   <link rel="canonical" href="https://thijnperd.github.io/obsidian-cortex/" />
   <meta property="og:type" content="website" />
@@ -20,7 +20,7 @@
   <meta name="twitter:description" content="Local-first Markdown studio in Rust + WebGL: deterministic brain and atlas maps, source-comparing decision trails, and deny-by-default MCP access." />
   <meta name="twitter:image" content="https://thijnperd.github.io/obsidian-cortex/social-preview.jpg" />
   <title>Cortex — Your notes, as a brain.</title>
-  <link rel="stylesheet" href="./styles.css?v=4.0.0" />
+  <link rel="stylesheet" href="./styles.css?v=4.0.1" />
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -48,7 +48,7 @@
       <a class="brand" href="./">
         <img src="./logo.svg" width="30" height="30" alt="" />
         <span class="brand-name">Cortex</span>
-        <span class="brand-version">v4.0.0</span>
+        <span class="brand-version">v4.0.1</span>
       </a>
 
       <nav class="site-nav" aria-label="Primary">
@@ -83,7 +83,7 @@
 
       <div class="container hero-grid">
         <div class="hero-copy">
-          <p class="hero-kicker"><span class="pulse-dot" aria-hidden="true"></span>Cortex 4.0.0 · Local-First Knowledge Studio · MIT Open Source</p>
+          <p class="hero-kicker"><span class="pulse-dot" aria-hidden="true"></span>Cortex 4.0.1 · Local-First Knowledge Studio · MIT Open Source</p>
           <h1 class="hero-title">Your notes,<br /><span>as a brain.</span></h1>
           <p class="hero-sub">
             Cortex reads a folder of Markdown and draws it as a living map — folders as regions, notes as stars, wikilinks as fibre tracts — and keeps the reasoning trail behind every decision.
@@ -96,7 +96,7 @@
             </a>
             <a class="btn btn-ghost btn-lg" id="hero-download" href="#download">
               <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
-              <span id="hero-download-label">Download v4.0.0</span>
+              <span id="hero-download-label">Download v4.0.1</span>
             </a>
           </div>
 
@@ -466,7 +466,7 @@ cortex agents ~/Notes --off</code></pre>
     <section class="section" id="download" aria-labelledby="download-heading">
       <div class="container">
         <header class="section-head section-head-center">
-          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>Install Cortex 4.0.0</p>
+          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>Install Cortex 4.0.1</p>
           <h2 class="section-title" id="download-heading">Open your vault in thirty seconds.</h2>
           <p class="section-sub">
             Published SHA-256 checksums (<code>SHA256SUMS.txt</code>) ship with every GitHub Release. Prefer to test first? Launch the 332-note live demo in your browser.
@@ -482,7 +482,7 @@ cortex agents ~/Notes --off</code></pre>
             </div>
             <p>Per-user installer (no admin rights) or portable unpacked archive. Native WebView2 window + system tray.</p>
             <div class="download-links">
-              <a class="btn btn-primary" href="https://github.com/thijnperd/obsidian-cortex/releases/download/latest-2/CortexSetup-4.0.0.exe" target="_blank" rel="noopener">CortexSetup-4.0.0.exe</a>
+              <a class="btn btn-primary" href="https://github.com/thijnperd/obsidian-cortex/releases/download/latest-2/CortexSetup-4.0.1.exe" target="_blank" rel="noopener">CortexSetup-4.0.1.exe</a>
               <a class="btn" href="https://github.com/thijnperd/obsidian-cortex/releases/download/latest-2/cortex-windows-x86_64.zip" target="_blank" rel="noopener">Portable .zip</a>
             </div>
           </article>
@@ -546,6 +546,6 @@ cargo run -p cortex -- serve demo --open</code></pre>
     </div>
   </footer>
 
-  <script type="module" src="./main.js?v=4.0.0"></script>
+  <script type="module" src="./main.js?v=4.0.1"></script>
 </body>
 </html>

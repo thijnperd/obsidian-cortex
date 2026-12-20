@@ -2230,7 +2230,7 @@ async function setMode(mode, { persist = true, animate = true } = {}) {
     atlas.setDisabledBiomes(new Set(prefs.get('cortex.atlas.disabledBiomes', [])));
     atlas.resize();
     atlas.dirty = true;
-    els.atlas.focus({ preventScroll: true });
+    if (els.settings.hidden) els.atlas.focus({ preventScroll: true });
   } else if (!domMode && state.renderer) {
     state.brainTarget = mode === 'brain' ? 1 : 0;
     if (!animate || !state.camera.autoRotate || state.reducedMotion) state.brain = state.brainTarget;
@@ -3197,9 +3197,14 @@ async function downloadUpdate(install) {
 }
 
 function showSettingsPage(page) {
-  for (const button of els.settings.querySelectorAll('[data-settings-page]')) {
-    const active = button.dataset.settingsPage === page;
+  const buttons = [...els.settings.querySelectorAll('[data-settings-page]')];
+  let activeButton = buttons.find((button) => button.dataset.settingsPage === page && !button.hidden);
+  if (!activeButton) activeButton = buttons.find((button) => button.dataset.settingsPage === 'general');
+  if (!activeButton) return;
+  for (const button of buttons) {
+    const active = button === activeButton;
     const panel = document.getElementById(button.getAttribute('aria-controls'));
+    if (!panel) continue;
     panel.hidden = !active;
     if (active) {
       button.setAttribute('aria-current', 'page');
@@ -3207,8 +3212,8 @@ function showSettingsPage(page) {
       button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     } else button.removeAttribute('aria-current');
   }
-  if (page === 'access' && state.live) refreshMcpStatus();
-  if (page === 'updates') els.update.hidden = true;
+  if (activeButton.dataset.settingsPage === 'access' && state.live) refreshMcpStatus();
+  if (activeButton.dataset.settingsPage === 'updates') els.update.hidden = true;
 }
 
 function openSettings(page = 'general') {
@@ -3245,7 +3250,8 @@ function openSettings(page = 'general') {
   els.settings.hidden = false;
   showSettingsPage(page);
   renderUpdate();
-  els.settings.querySelector('[aria-current="page"]').focus();
+  const currentPage = els.settings.querySelector('[data-settings-page][aria-current="page"]');
+  if (currentPage) currentPage.focus();
 }
 
 function closeSettings() {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.1 — Settings layout fixes
+
+- **Settings dialog fits again:** the grouped settings dialog is taller and uses tighter spacing, so the Appearance page shows Theme, Star style, Galaxy look and Brain shape without cutting off the last group.
+- **Narrow category bar:** on small screens the settings tabs wrap and share the row instead of scrolling General and Updates out of view.
+- **Focus and hidden pages:** choosing Atlas under Opening view no longer moves keyboard focus to the map behind the dialog, and a hidden category (AI access in web or static mode) falls back to General instead of showing an empty page.
+- **Version 4.0.1:** across the binary, installer, README, landing site, service worker cache and release notes.
+
 ## 4.0.0 — Classic workspace rework
 
 - **Single editor page:** replaced the four editor modes and the secondary preview editor with one Tiptap page. Draft writes serialize, a failed or overlapping save keeps the newest text, and the selection bubble, slash menu and live title sit on the same page. YAML stays outside the editor and the body saves as Markdown.

@@ -5,7 +5,7 @@ vault format and the release feeds, not a deploy target.
 
 | | `main` | `ai-notebook` |
 | --- | --- | --- |
-| Product | Cortex classic (4.0.0) — Rust binary + `web/` studio, six views | AI Notebook / Astrocortex desktop workspace (Electron + React in `src/`, `electron/`) |
+| Product | Cortex classic (4.0.1) — Rust binary + `web/` studio, six views | AI Notebook / Astrocortex desktop workspace (Electron + React in `src/`, `electron/`) |
 | GitHub Pages | **Owner.** Publishes `/` from `site/` and the classic demo at `/demo/` | Never deploys |
 | Rolling release | `latest-2` on every push to `main` (tag name kept for existing download links) | None; semantic tags only |
 | Workflow trigger | `ci.yml` on push to `main` and pull requests | Never triggers `ci.yml`; branch pushes run nothing |

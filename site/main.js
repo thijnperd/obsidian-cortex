@@ -1,4 +1,4 @@
-// Cortex 4.0.0 landing page controller — theme toggle, accessible 6-view tabs,
+// Cortex 4.0.1 landing page controller — theme toggle, accessible 6-view tabs,
 // OS-aware download highlight, clipboard helpers, and the WebGPU observatory hero.
 
 import { createWebGLHero } from './hero-fallback.js';
@@ -114,7 +114,7 @@ function wireViewTabs() {
 function highlightPlatform() {
   const ua = `${navigator.userAgentData?.platform || ''} ${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase();
   let os = null;
-  let label = 'Download v4.0.0';
+  let label = 'Download v4.0.1';
   if (ua.includes('win')) {
     os = 'windows';
     label = 'Download for Windows';

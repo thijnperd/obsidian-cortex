@@ -3048,7 +3048,8 @@ body.panel-expanded .panel-scroll {
   width: min(760px, 100%);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: min(550px, 88svh);
+  height: min(600px, 90svh);
+  max-height: 90svh;
   overflow: hidden;
 }
 #settings-title { display: flex; align-items: center; gap: var(--s2); }
@@ -3077,14 +3078,14 @@ body.panel-expanded .panel-scroll {
 }
 .prefs-nav button:hover { color: var(--ink); background: var(--surface-2); }
 .prefs-nav button[aria-current] { color: var(--accent); background: var(--accent-soft); }
-.prefs-page { overflow: auto; padding: var(--s5) var(--s6); }
-.prefs-page h2 { margin: 0 0 var(--s5); font: 400 28px/1.2 var(--serif); }
+.prefs-page { overflow: auto; padding: var(--s4) var(--s6); overscroll-behavior: contain; }
+.prefs-page h2 { margin: 0 0 var(--s4); font: 400 26px/1.2 var(--serif); }
 .prefs-page h3 { font-size: 14px; color: var(--ink); }
 .prefs-page .settings-section { gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
 .prefs-page .settings-section + .settings-section, .prefs-page h3:not(:first-child) {
   border-top: 1px solid var(--line);
-  padding-top: var(--s4);
-  margin-top: var(--s4);
+  padding-top: var(--s3);
+  margin-top: var(--s3);
 }
 .prefs-page .field-help { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
 .prefs-page .check { font-size: 14px; }
@@ -3096,8 +3097,22 @@ body.panel-expanded .panel-scroll {
   #settings { padding: var(--s2); }
   #settings .settings-box { height: 94svh; max-height: 94svh; }
   .prefs-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .prefs-nav { flex-direction: row; padding: var(--s2); border: 0; border-bottom: 1px solid var(--line); }
-  .prefs-nav button { flex: none; padding: var(--s3) var(--s2); }
+  .prefs-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: var(--s2);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+  .prefs-nav button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: var(--s3) var(--s1);
+    font-size: 12px;
+    line-height: 1.2;
+  }
   .prefs-nav .icon { display: none; }
   .prefs-page { padding: var(--s4); }
 }

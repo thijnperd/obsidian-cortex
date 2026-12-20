@@ -778,6 +778,43 @@ async function main() {
     // 4. Open Settings modal and check update opt-out checkbox when present.
     await page.locator('#settings-button').click();
     await page.waitForFunction(() => document.getElementById('settings')?.hidden === false);
+
+    // Grouped settings: each visible category opens its own page and fits the dialog.
+    const settingsPages = await page
+      .locator('[data-settings-page]:visible')
+      .evaluateAll((buttons) => buttons.map((button) => ({
+        page: button.dataset.settingsPage,
+        title: button.textContent.trim(),
+      })));
+    assert.ok(settingsPages.length >= 4, `Expected grouped settings categories, found ${settingsPages.length}`);
+    for (const { page: pageId, title } of settingsPages) {
+      await page.locator(`[data-settings-page="${pageId}"]`).click();
+      await page.waitForFunction(
+        (id) => {
+          const panel = document.getElementById(`prefs-${id}`);
+          const button = document.querySelector(`[data-settings-page="${id}"]`);
+          return Boolean(panel && !panel.hidden && button?.getAttribute('aria-current') === 'page');
+        },
+        pageId,
+      );
+      assert.equal((await page.locator(`#prefs-${pageId} h2`).textContent()).trim(), title);
+    }
+    await page.locator('[data-settings-page="appearance"]').click();
+    const appearanceFits = await page.evaluate(() => {
+      const panel = document.getElementById('prefs-appearance');
+      return panel.scrollHeight <= panel.clientHeight + 1;
+    });
+    assert.equal(appearanceFits, true, 'Expected Appearance settings to fit without clipping');
+    await page.locator('[data-settings-page="general"]').click();
+    await page.locator('#settings-views [data-mode="atlas"]').click();
+    await page.waitForFunction(() => document.getElementById('atlas')?.hidden === false);
+    assert.equal(
+      await page.evaluate(() => document.getElementById('settings').contains(document.activeElement)),
+      true,
+      'Expected focus to stay inside settings after choosing a view',
+    );
+    await page.locator('#settings-views [data-mode="brain"]').click();
+
     if (appServer.isNewBuild) {
       await page.locator('[data-settings-page="updates"]').click();
       await page.waitForFunction(() => document.getElementById('settings-update').disabled);
@@ -795,11 +832,11 @@ async function main() {
     // Exercise a new Windows release without downloading or launching real software.
     if (appServer.isNewBuild) {
       const requests = [];
-      await page.route('**/api/about', route => route.fulfill({ json: { version: '4.0.0', port: 8080, offline: false } }));
+      await page.route('**/api/about', route => route.fulfill({ json: { version: '4.0.1', port: 8080, offline: false } }));
       await page.route('**/api/update*', route => {
         const request = route.request();
         if (request.method() === 'GET') return route.fulfill({ json: {
-          available: true, latest: '4.0.1', asset: 'CortexSetup-4.0.1.exe', can_install: true,
+          available: true, latest: '4.0.2', asset: 'CortexSetup-4.0.2.exe', can_install: true,
         } });
         requests.push([request.headers()['x-cortex'], request.postDataJSON()]);
         return route.fulfill({ json: { message: 'Verified and saved to Downloads' } });
@@ -809,7 +846,7 @@ async function main() {
       await page.locator('#release-download').click();
       await page.locator('#release-install').waitFor({ state: 'visible' });
       assert.match(await page.locator('#release-status').textContent(), /Verified and saved/);
-      assert.deepEqual(requests, [['write', { version: '4.0.1', install: false }]]);
+      assert.deepEqual(requests, [['write', { version: '4.0.2', install: false }]]);
       await page.keyboard.press('Escape');
       await page.unroute('**/api/about');
       await page.unroute('**/api/update*');
@@ -958,6 +995,35 @@ async function main() {
         return style.display !== 'none' && rect.width > 0 && rect.height > 0;
       });
       assert.equal(listVisibleAgain, true, 'Expected #notes-list-pane visible again after tapping #notes-mobile-back');
+
+      // Settings tabs stay inside the category bar on a narrow phone.
+      await mobilePage.setViewportSize({ width: 320, height: 568 });
+      await mobilePage.locator('#settings-button').tap();
+      await mobilePage.waitForFunction(() => document.getElementById('settings')?.hidden === false);
+      const mobileSettings = await mobilePage.evaluate(() => {
+        const nav = document.querySelector('.prefs-nav').getBoundingClientRect();
+        const box = document.querySelector('#settings .settings-box').getBoundingClientRect();
+        const buttons = [...document.querySelectorAll('.prefs-nav [data-settings-page]')]
+          .filter((button) => !button.hidden)
+          .map((button) => {
+            const rect = button.getBoundingClientRect();
+            return { page: button.dataset.settingsPage, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+          });
+        return { nav: { left: nav.left, right: nav.right }, box: { top: box.top, bottom: box.bottom }, buttons };
+      });
+      for (const button of mobileSettings.buttons) {
+        assert.ok(
+          button.left >= mobileSettings.nav.left - 0.5 && button.right <= mobileSettings.nav.right + 0.5,
+          `Expected settings tab ${button.page} inside the category bar (${button.left}..${button.right} vs ${mobileSettings.nav.left}..${mobileSettings.nav.right})`,
+        );
+        assert.ok(
+          button.top >= mobileSettings.box.top && button.bottom <= mobileSettings.box.bottom,
+          `Expected settings tab ${button.page} inside the dialog`,
+        );
+      }
+      await mobilePage.locator('[data-settings-page="updates"]').tap();
+      await mobilePage.waitForFunction(() => document.getElementById('prefs-updates')?.hidden === false);
+      await mobilePage.locator('#settings-close').tap();
     } finally {
       await mobileContext.close();
     }
