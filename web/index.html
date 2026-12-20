@@ -32,6 +32,7 @@
   <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-search" viewBox="0 0 24 24"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M21 21l-6 -6" /></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 9h.01" /><path d="M11 12h1v4h1" /></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7" /></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" /></symbol>
     <symbol id="i-calendar-day" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12z" /><path d="M16 3v4" /><path d="M8 3v4" /><path d="M4 11h16" /><path d="M8 15h2v2h-2z" /></symbol>
@@ -446,6 +447,7 @@
           <button type="button" data-settings-page="atlas" aria-controls="prefs-atlas"><svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>Atlas</button>
           <button type="button" data-settings-page="access" aria-controls="prefs-access"><svg class="icon" aria-hidden="true"><use href="#i-network"></use></svg>AI access</button>
           <button type="button" data-settings-page="updates" aria-controls="prefs-updates"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Updates</button>
+          <button type="button" data-settings-page="about" aria-controls="prefs-about"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>About</button>
         </nav>
         <div class="prefs-page" id="prefs-general" aria-labelledby="prefs-title-general" hidden>
           <h2 id="prefs-title-general">General</h2>
@@ -559,6 +561,38 @@
             </label>
             <p class="field-help" id="settings-update-help">Reads GitHub's public release feed once per launch. Turn off for strictly offline sessions, or start with <code>--offline</code>.</p>
           </section>
+        </div>
+        <div class="prefs-page" id="prefs-about" aria-labelledby="prefs-title-about" hidden>
+          <h2 id="prefs-title-about">About</h2>
+          <section class="settings-section">
+            <h3>Your notes, as a brain.</h3>
+            <p class="field-help">Cortex is a local-first Markdown studio. It opens a folder of Markdown in place and shows how your notes connect: as a 3D brain, a galaxy, orbits, an atlas map, a timeline and a library. Your notes stay plain Markdown files on your disk, so Obsidian and other tools can read them too.</p>
+            <p class="field-help">The Brain view maps folders to regions on a cortical surface, notes to stars and wikilinks to fibre tracts. Every view draws from the same vault scan, so your notes and links stay the same when you switch. It also compares sources and keeps the reasoning behind each decision. AI clients can work with a vault through a local MCP server, which is off by default.</p>
+          </section>
+          <section class="settings-section">
+            <h3>Links</h3>
+            <div class="settings-actions">
+              <a class="btn" href="https://thijnperd.github.io/" target="_blank" rel="noopener noreferrer">Portfolio <svg class="icon" aria-hidden="true"><use href="#i-external-link"></use></svg></a>
+              <a class="btn" href="https://github.com/thijnperd/obsidian-cortex" target="_blank" rel="noopener noreferrer">GitHub <svg class="icon" aria-hidden="true"><use href="#i-external-link"></use></svg></a>
+            </div>
+          </section>
+          <footer class="about-foot">
+            <a class="made-by" href="https://thijnperd.github.io" target="_blank" rel="noopener noreferrer">
+              <svg class="made-by__icon" viewBox="0 0 24 32" width="9" height="12" aria-hidden="true" focusable="false">
+                <defs>
+                  <mask id="made-by-lp">
+                    <rect width="24" height="32" fill="#fff"/>
+                    <rect x="6" y="7" width="4" height="9" rx="2" fill="#000"/>
+                    <rect x="14" y="7" width="4" height="9" rx="2" fill="#000"/>
+                  </mask>
+                </defs>
+                <g transform="translate(12 16) scale(0.79) rotate(12) translate(-12 -16)">
+                  <rect width="24" height="32" rx="12" fill="currentColor" mask="url(#made-by-lp)"/>
+                </g>
+              </svg>
+              <span>Made by Thijn Köhne</span>
+            </a>
+          </footer>
         </div>
       </div>
     </div>

@@ -3117,6 +3117,46 @@ body.panel-expanded .panel-scroll {
   .prefs-page { padding: var(--s4); }
 }
 .settings-name { margin: 0; font-family: var(--serif); font-size: 22px; }
+
+/* ---------- about + made-by badge ---------- */
+.prefs-page a.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  text-decoration: none;
+}
+.about-foot {
+  margin-top: var(--s5);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+}
+.made-by {
+  --made-by-color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+.made-by:hover,
+.made-by:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.made-by__icon {
+  width: 0.82em;
+  height: 1.1em;
+  flex: none;
+  color: var(--made-by-color);
+}
 .settings-path {
   margin: 0;
   font-family: var(--mono);
