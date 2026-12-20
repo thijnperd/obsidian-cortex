@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "cortex"
-version = "3.0.1"
+version = "4.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-core"
-version = "3.0.1"
+version = "4.0.0"
 dependencies = [
  "serde",
  "serde_json",

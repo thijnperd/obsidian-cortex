@@ -795,11 +795,11 @@ async function main() {
     // Exercise a new Windows release without downloading or launching real software.
     if (appServer.isNewBuild) {
       const requests = [];
-      await page.route('**/api/about', route => route.fulfill({ json: { version: '3.0.1', port: 8080, offline: false } }));
+      await page.route('**/api/about', route => route.fulfill({ json: { version: '4.0.0', port: 8080, offline: false } }));
       await page.route('**/api/update*', route => {
         const request = route.request();
         if (request.method() === 'GET') return route.fulfill({ json: {
-          available: true, latest: '3.0.2', asset: 'CortexSetup-3.0.2.exe', can_install: true,
+          available: true, latest: '4.0.1', asset: 'CortexSetup-4.0.1.exe', can_install: true,
         } });
         requests.push([request.headers()['x-cortex'], request.postDataJSON()]);
         return route.fulfill({ json: { message: 'Verified and saved to Downloads' } });
@@ -809,7 +809,7 @@ async function main() {
       await page.locator('#release-download').click();
       await page.locator('#release-install').waitFor({ state: 'visible' });
       assert.match(await page.locator('#release-status').textContent(), /Verified and saved/);
-      assert.deepEqual(requests, [['write', { version: '3.0.2', install: false }]]);
+      assert.deepEqual(requests, [['write', { version: '4.0.1', install: false }]]);
       await page.keyboard.press('Escape');
       await page.unroute('**/api/about');
       await page.unroute('**/api/update*');

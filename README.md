@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/thijnperd/obsidian-cortex/releases"><img alt="Version 3.0.1" src="https://img.shields.io/badge/version-3.0.1-ffd9a0?style=flat-square&amp;labelColor=0a0b0d"></a>
+  <a href="https://github.com/thijnperd/obsidian-cortex/releases"><img alt="Version 4.0.0" src="https://img.shields.io/badge/version-4.0.0-ffd9a0?style=flat-square&amp;labelColor=0a0b0d"></a>
   <img alt="Licensed MIT" src="https://img.shields.io/badge/license-MIT-ffd9a0?style=flat-square&amp;labelColor=0a0b0d">
   <img alt="Windows, macOS and Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-101216?style=flat-square&amp;labelColor=0a0b0d">
 </p>
@@ -42,30 +42,33 @@ browser and the binary stays self-contained.
 No account, no cloud, no database, no model required. Your files stay where they
 are; deleting the folder is the uninstall.
 
-## What's new in 3.0.1
+## What's new in 4.0.0
 
-- **Notes studio polish:** a live title above every note, a selection bubble for
-  bold, italic, strike, inline code, highlight and wikilinks, and a richer
-  slash menu. Markdown stays the source of truth with lossless wikilink
-  round-tripping.
-- **PDF sources with linked marks:** PDF files in a vault open as read-only
-  sources with an in-app viewer, page navigation and passage marks that become
-  citations such as `[[Book.pdf#page=12|Book, p. 12]]`.
-- **Book shelf:** books and PDF sources appear together in the Library with
-  reading filters, page counts and plain frontmatter.
-- **Rho network look:** a new black-and-white digital observatory for the Galaxy
-  view, with a wireframe graticule globe at the core, silver particle rings and
-  a scan-grid backdrop.
-- **Revamped landing page:** the product page now leads with a layered shader
-  hero, a flow section, a fresh eight-view showcase and platform-aware downloads.
+- **One writing page:** the four editor modes and the second preview editor are
+  replaced by a single Tiptap page. Saves are serialized, a failed save keeps the
+  draft, and the selection bubble, slash menu and live title stay on the page.
+  YAML stays outside the editor and the body saves as Markdown.
+- **Grouped settings and Explore menu:** settings are grouped into General,
+  Appearance, Atlas, AI access and Updates, and the map views sit under one
+  Explore menu while Notes, Library and Decisions stay reachable.
+- **Atlas relief and Rho tracks:** the Atlas draws a deterministic terrain relief
+  layer with notes as places, and Rho tracks get fixed inclinations, a luminous
+  core and a three-dimensional dust field while picking keeps the same
+  coordinates.
+- **Verified downloads:** Updates checks GitHub for a newer stable release,
+  saves the platform package in `Downloads/Cortex-<version>` and verifies its
+  SHA-256 checksum before saving. Existing files are never overwritten, and
+  installing on Windows stays a separate confirmed action.
+- **New icons:** desktop, tray, installer and web icons are generated from
+  `assets/icons/new_monograph.svg`.
 
-The full notes are in [docs/releases/v3.0.1.md](docs/releases/v3.0.1.md).
+The full notes are in [docs/releases/v4.0.0.md](docs/releases/v4.0.0.md).
 
 ## Install Cortex
 
 | Platform | File |
 | --- | --- |
-| Windows x86-64 | `CortexSetup-3.0.1.exe`, or `cortex-windows-x86_64.zip` to run unpacked |
+| Windows x86-64 | `CortexSetup-4.0.0.exe`, or `cortex-windows-x86_64.zip` to run unpacked |
 | macOS (Apple silicon) | `Cortex.app` inside `cortex-macos-arm64.tar.gz` |
 | Linux x86-64 | `cortex-linux-x86_64.tar.gz` |
 
@@ -439,7 +442,7 @@ opens it, and it rotates once at 1 MiB. If `cortex` says nothing at all, run
 ## License
 
 MIT. See [LICENSE](LICENSE); security reports follow [SECURITY.md](SECURITY.md),
-and the 3.0.1 notes are in [docs/releases/v3.0.1.md](docs/releases/v3.0.1.md).
+and the 4.0.0 notes are in [docs/releases/v4.0.0.md](docs/releases/v4.0.0.md).
 The in-app icons are [Tabler Icons](https://tabler.io/icons), MIT licensed, with
 the notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

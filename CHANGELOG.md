@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.0 — Classic workspace rework
+
+- **Single editor page:** replaced the four editor modes and the secondary preview editor with one Tiptap page. Draft writes serialize, a failed or overlapping save keeps the newest text, and the selection bubble, slash menu and live title sit on the same page. YAML stays outside the editor and the body saves as Markdown.
+- **Grouped settings and Explore menu:** Vault settings are grouped into General, Appearance, Atlas, AI access and Updates. Map views sit under one Explore menu while Notes, Library, Decisions and mobile navigation stay reachable.
+- **Atlas relief and Rho tracks:** a new deterministic terrain relief module draws the Atlas, and Rho tracks gain fixed inclinations, a luminous core and a three-dimensional dust field with picking on the same coordinates.
+- **Verified downloads:** the update check reads GitHub stable releases, saves packages under `Downloads/Cortex-<version>` and verifies SHA-256 checksums before saving. Existing files are never overwritten; Windows installation stays a separate confirmed action.
+- **New icons:** desktop, tray, installer and web icons regenerate from `assets/icons/new_monograph.svg`, with matching favicon and PWA icons.
+- **Version 4.0.0:** across the binary, installer, README, landing site, service worker cache and release notes.
+
 ## 3.0.1 — Notes studio, PDF sources, books, and the Rho look
 
 - **Notes studio polish:** Notion-style live title above notes in Live, Edit, and Split modes; a selection bubble toolbar for bold, italic, strike, inline code, highlight, and wikilinks; live word counts ignore frontmatter and the title heading. Markdown stays the source of truth with lossless wikilink encoding.

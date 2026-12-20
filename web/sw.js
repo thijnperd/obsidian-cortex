@@ -5,7 +5,7 @@
 // A local vault never touches this cache: its notes live in IndexedDB, which
 // the service worker does not see.
 
-const VERSION = 'cortex-v3.0.1-3';
+const VERSION = 'cortex-v4.0.0-1';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.json', './logo.svg', './favicon.svg',
   './vendor/tiptap.bundle.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
