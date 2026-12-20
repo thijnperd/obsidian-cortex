@@ -102,6 +102,7 @@ uniform float uDensity;
 uniform float uCrowd;
 uniform float uBrainCrowd;
 uniform float uMorph;
+uniform float uMono;
 uniform highp int uStarMode;
 
 out vec2 vUv;
@@ -113,7 +114,8 @@ void main() {
   vec4 data = texelFetch(uPositions, texel, 0);
   vec4 clip = uViewProj * vec4(data.xyz, 1.0);
   vUv = aCorner;
-  vColor = aColor;
+  float starLum = dot(aColor, vec3(0.2126, 0.7152, 0.0722));
+  vColor = mix(aColor, vec3(mix(0.58, 1.0, starLum)), uMono);
   if (clip.w <= 0.001) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vAlpha = 0.0;
@@ -213,6 +215,7 @@ uniform float uMorph;
 uniform float uDensity;
 uniform float uCrowd;
 uniform float uCrowdEdge;
+uniform float uMono;
 
 out float vSide;
 out float vT;
@@ -253,7 +256,8 @@ void main() {
   vec4 c1 = uViewProj * vec4(bezier(da.xyz, control, db.xyz, t1), 1.0);
   vSide = aCorner.y;
   vT = mix(t0, t1, aCorner.x);
-  vColor = aColor;
+  float edgeLum = dot(aColor, vec3(0.2126, 0.7152, 0.0722));
+  vColor = mix(aColor, vec3(mix(0.55, 1.0, edgeLum)), uMono);
   vSeed = aStart * 0.13 + aEnd * 0.07;
 
   if (c0.w <= 0.001 || c1.w <= 0.001) {
@@ -395,6 +399,7 @@ uniform vec2 uParallax;
 uniform vec2 uResolution;
 uniform float uTime;
 uniform float uBrain;
+uniform float uMono;
 
 void main() {
   vec2 uv = vUv;
@@ -402,7 +407,23 @@ void main() {
   vec3 background = texture(uBackground, clamp(uv + uParallax * 0.03, 0.001, 0.999)).rgb * mix(0.32, 0.16, uBrain);
   vec3 scene = texture(uScene, uv).rgb;
   vec3 bloom = texture(uBloom, uv).rgb;
+  float bgLum = dot(background, vec3(0.2126, 0.7152, 0.0722));
+  background = mix(background, vec3(bgLum) * vec3(0.82, 0.87, 0.94) * 0.72, uMono);
   vec3 color = background + scene + bloom * mix(0.43, 0.34, uBrain);
+
+  // Rho Network: black-and-white digital composite. Scene and bloom collapse
+  // to silver, with a faint engineering grid and scanline texture behind them.
+  if (uMono > 0.5) {
+    vec3 mono = scene + bloom * 0.34;
+    float monoLum = dot(mono, vec3(0.2126, 0.7152, 0.0722));
+    color = background + vec3(monoLum) * vec3(0.93, 0.96, 1.0);
+    vec2 cell = uv * vec2(38.0, 24.0);
+    vec2 gridUv = abs(fract(cell + 0.5) - 0.5);
+    float grid = smoothstep(0.04, 0.0, min(gridUv.x, gridUv.y));
+    color += vec3(0.62, 0.70, 0.80) * grid * 0.028;
+    float scan = step(0.5, fract(uv.y * 96.0));
+    color *= 0.965 + 0.035 * scan;
+  }
 
   // Gentle filmic curve keeps the hubs from clipping to white.
   color = color * 1.12 / (vec3(1.0) + color * .25);

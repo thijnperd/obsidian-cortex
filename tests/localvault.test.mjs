@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 
-import { buildLocalVault, LIMITS } from '../web/js/localvault.js';
+import { buildLocalVault, extractNoteProperties, LIMITS } from '../web/js/localvault.js';
 
 /**
  * A stand-in for a browser File. `webkitRelativePath` is what a folder picker
@@ -16,6 +16,20 @@ function note(path, body, { size, mtime, text } = {}) {
     size: size ?? Buffer.byteLength(body, 'utf8'),
     lastModified: mtime ?? Date.UTC(2026, 0, 1),
     text: text ?? (async () => body),
+  };
+}
+
+function pdfFile(path, bytes, { mtime } = {}) {
+  const data = Buffer.from(bytes, 'latin1');
+  return {
+    name: path.split('/').pop(),
+    webkitRelativePath: path,
+    size: data.length,
+    lastModified: mtime ?? Date.UTC(2026, 0, 1),
+    text: async () => {
+      throw new Error('PDF bytes must not be read as text');
+    },
+    arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
   };
 }
 
@@ -34,6 +48,41 @@ test('frontmatter tags are normalised from inline and block lists', async () => 
   const tags = Object.fromEntries(graph.nodes.map((node) => [node.title, node.tags]));
   assert.deepEqual(tags.Een, ['dagboek', 'test-tag', 'derde']);
   assert.deepEqual(tags.Twee, ['project', 'diep-werk']);
+});
+
+test('device vaults expose only navigation and book properties', async () => {
+  const graph = await buildLocalVault([
+    note(
+      'Books/Digital Minimalism.md',
+      '---\ntype: book\nauthor: Cal Newport\npages: 300\ncurrent_page: 216\nup: "[[Reading list]]"\nnext: [[Slow Productivity]]\nstatus: reading\nprivate: secret\n---\n\n# Digital Minimalism\n',
+    ),
+    note(
+      'Books/Slow Productivity.md',
+      '---\ntags: [book]\nprogress: 38%\nstatus: finished\n---\n\n# Slow Productivity\n',
+    ),
+    note('Reading list.md', '# Reading list\n\n- [[Digital Minimalism]]\n'),
+  ]);
+
+  const digital = graph.nodes.find((node) => node.title === 'Digital Minimalism');
+  assert.deepEqual(digital.properties, {
+    up: '[[Reading list]]',
+    next: '[[Slow Productivity]]',
+    type: 'book',
+    author: 'Cal Newport',
+    pages: '300',
+    current_page: '216',
+    status: 'reading',
+  });
+  assert.equal('private' in digital.properties, false);
+  const slow = graph.nodes.find((node) => node.title === 'Slow Productivity');
+  assert.deepEqual(slow.properties, {
+    type: 'book',
+    progress: '38%',
+    status: 'finished',
+  });
+  assert.deepEqual(extractNoteProperties('---\nup: [[Shelf]]\nprivate: hidden\n---\n# Note'), {
+    up: '[[Shelf]]',
+  });
 });
 
 test('wikilinks resolve by note title and by filename stem', async () => {
@@ -298,5 +347,40 @@ test('uses stored (method 0) zip stem as title fallback and enforces zip securit
   await assert.rejects(
     buildLocalVault([zipBlob('Huge.zip', oversizedBuf)]),
     /larger than 48 MB/,
+  );
+});
+
+
+test('PDF sources are indexed as notes and resolve from page citations', async () => {
+  const graph = await buildLocalVault([
+    note('Notes/Reading.md', '# Reading\n\nSee [[Some Paper.pdf#page=2]] and [[Other Book#page=3]].\n'),
+    pdfFile('Books/Some Paper.pdf', '%PDF-1.4\n1 0 obj\n<<>>\nendobj\n'),
+    pdfFile('Library/Other Book.PDF', '%PDF-1.7\n'),
+  ]);
+
+  const paper = graph.nodes.find((node) => node.id === 'Books/Some Paper.pdf');
+  assert.ok(paper, 'PDF note must be indexed with its .pdf id');
+  assert.equal(paper.kind, 'pdf');
+  assert.equal(paper.folder, 'Books');
+  assert.equal(paper.title, 'Some Paper');
+  assert.equal(paper.excerpt, 'PDF source');
+  assert.deepEqual(paper.properties, { type: 'pdf' });
+  const other = graph.nodes.find((node) => node.id === 'Library/Other Book.PDF');
+  assert.equal(other.kind, 'pdf');
+  assert.equal(other.title, 'Other Book');
+  assert.equal(graph.edges.length, 2, 'page citations resolve to both PDF notes');
+  const targets = new Set(graph.edges.map((edge) => graph.nodes[edge.target].id));
+  assert.deepEqual([...targets].sort(), ['Books/Some Paper.pdf', 'Library/Other Book.PDF']);
+  assert.equal(graph.structures.total, 0, 'PDF sources are not Decisions cards');
+  assert.deepEqual(graph.meta.folders.map((folder) => folder.name), ['Books', 'Library', 'Notes']);
+});
+
+test('PDF-only selections are accepted, and invalid PDFs are rejected', async () => {
+  const graph = await buildLocalVault([pdfFile('Books/Paper.pdf', '%PDF-1.5\n')]);
+  assert.equal(graph.nodes.length, 1);
+  assert.equal(graph.nodes[0].kind, 'pdf');
+  await assert.rejects(
+    buildLocalVault([pdfFile('Books/NotPdf.pdf', 'hello')]),
+    /not a PDF/,
   );
 });

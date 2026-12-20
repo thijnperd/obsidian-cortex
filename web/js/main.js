@@ -2,13 +2,14 @@
 
 import { Camera } from './camera.js';
 import { Renderer, PALETTE } from './renderer.js';
-import { clamp, easeInOut, project } from './math.js';
+import { advanceShaderTime, clamp, easeInOut, project } from './math.js';
 import {
   renderMarkdown,
   toggleNthBallotBox,
   toggleNthTaskBox,
   extractNoteTallies,
   syncInlinePlayerTally,
+  escapeHtml,
 } from './markdown.js';
 import * as api from './api.js';
 import * as ui from './ui.js';
@@ -21,7 +22,10 @@ import {
   openSlashMenu,
   runEditorCommand,
 } from './editor.js';
-import { mountLiveEditor } from './live-editor.js';
+import { mountRichEditor } from './rich-editor.js';
+import { mountPdfViewer } from './pdf-viewer.js';
+import * as bookTools from './books.js';
+import { citationFor, appendCitation, pageFromTarget } from './pdf-marks.js';
 import { Tutorial } from './tutorial.js';
 import { isOverview } from './scale.js';
 import { applyPlatformHints, isIOSDevice, key, mod } from './platform.js';
@@ -69,12 +73,22 @@ const state = {
   theme: 'dark',
   starMode: 'glow',
   brainMode: 'shell',
+  galaxyLook: 'classic',
+  rhoPreviewIndex: null,
+  rhoPreviewClosed: false,
+  panelPdfController: null,
+  pendingPdfPage: null,
+  bookDialog: { mode: null, id: null },
+  confirmResolve: null,
   activeTallySection: null,
   addingCustomTally: false,
   sidebarCollapsed: false,
   panelExpanded: false,
   surpriseSeed: 0,
   quickNoteTemplate: 'blank',
+  libraryView: null,
+  libraryFilter: 'all',
+  reducedMotion: false,
   studio: {
     tabs: [],
     activeId: null,
@@ -93,8 +107,11 @@ const state = {
     dirty: false,
     autoSaveTimer: null,
     saving: false,
+    savingPromise: null,
+    saveFailed: false,
     mobileReading: false,
     liveController: null,
+    pdfController: null,
     activeTextarea: null,
     editorHandle: null,
     toolbarCleanup: null,
@@ -124,6 +141,42 @@ const els = {
   decisionsBoard: document.getElementById('decisions-board'),
   bento: document.getElementById('bento'),
   bentoBoard: document.getElementById('bento-board'),
+  bentoTitle: document.getElementById('bento-title'),
+  bentoSub: document.getElementById('bento-sub'),
+  libraryActions: document.getElementById('library-actions'),
+  libraryNewBook: document.getElementById('library-new-book'),
+  libraryImport: document.getElementById('library-import'),
+  libraryImportInput: document.getElementById('library-import-input'),
+  libraryControls: document.getElementById('library-controls'),
+  libraryViews: document.getElementById('library-views'),
+  libraryFilters: document.getElementById('library-filters'),
+  mapLooks: document.getElementById('map-looks'),
+  rhoPreview: document.getElementById('rho-preview'),
+  rhoPreviewBody: document.getElementById('rho-preview-body'),
+  rhoPreviewClose: document.getElementById('rho-preview-close'),
+  settingsGalaxyLook: document.getElementById('settings-galaxy-look'),
+  bookModal: document.getElementById('book-modal'),
+  bookForm: document.getElementById('book-form'),
+  bookModalKicker: document.getElementById('book-modal-kicker'),
+  bookModalTitle: document.getElementById('book-modal-title'),
+  bookTitle: document.getElementById('book-title'),
+  bookAuthor: document.getElementById('book-author'),
+  bookStatus: document.getElementById('book-status'),
+  bookFolder: document.getElementById('book-folder'),
+  bookFolderField: document.getElementById('book-folder-field'),
+  bookFolderList: document.getElementById('book-folder-list'),
+  bookPages: document.getElementById('book-pages'),
+  bookCurrentPage: document.getElementById('book-current-page'),
+  bookProgress: document.getElementById('book-progress'),
+  bookClose: document.getElementById('book-modal-close'),
+  bookCancel: document.getElementById('book-cancel'),
+  bookSubmit: document.getElementById('book-submit'),
+  bookHelp: document.getElementById('book-form-help'),
+  confirmModal: document.getElementById('confirm-modal'),
+  confirmTitle: document.getElementById('confirm-title'),
+  confirmCopy: document.getElementById('confirm-copy'),
+  confirmCancel: document.getElementById('confirm-cancel'),
+  confirmOk: document.getElementById('confirm-ok'),
   settings: document.getElementById('settings'),
   settingsButton: document.getElementById('settings-button'),
   todayNote: document.getElementById('today-note'),
@@ -147,7 +200,6 @@ const els = {
   settingsMcpStatus: document.getElementById('settings-mcp-status'),
   settingsAbout: document.getElementById('settings-about'),
   settingsAutoUpdate: document.getElementById('settings-auto-update'),
-  settingsUpdateChannel: document.getElementById('settings-update-channel'),
   settingsUpdate: document.getElementById('settings-update'),
   settingsTheme: document.getElementById('settings-theme'),
   settingsThemeSystem: document.getElementById('settings-theme-system'),
@@ -748,7 +800,7 @@ async function importLocalVault(source) {
   }
   try {
     const graph = await localvault.buildLocalVault(files);
-    if (state.studio.dirty && !(await saveStudioDraft())) return;
+    if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
     resetVaultState();
     state.live = false;
     state.vaultId = null;
@@ -927,6 +979,77 @@ function applyStarMode(mode, { persist = true } = {}) {
   syncVisualSettingsUI();
 }
 
+function syncGalaxyLookUI() {
+  document.querySelectorAll('[data-galaxy-look]').forEach((btn) => {
+    const active = btn.dataset.galaxyLook === state.galaxyLook;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  if (els.mapLooks) els.mapLooks.hidden = state.mode !== 'universe';
+  syncRhoPreview();
+}
+
+function applyGalaxyLook(look, { persist = true, reframe = true } = {}) {
+  const valid = look === 'rho' || look === 'quasar' ? look : 'classic';
+  state.galaxyLook = valid;
+  if (valid !== 'rho') state.rhoPreviewClosed = false;
+  if (persist) prefs.set('cortex.galaxy.look', valid);
+  if (state.renderer && typeof state.renderer.setGalaxyLook === 'function') {
+    state.renderer.setGalaxyLook(valid);
+  }
+  if (state.camera) {
+    state.camera.look = valid;
+    if (reframe && state.mode === 'universe') {
+      state.camera.mode = null;
+      state.camera.frame('universe');
+    }
+  }
+  if (state.graph && state.mode === 'universe') buildLabels();
+  syncGalaxyLookUI();
+}
+
+function rhoPreviewHtml() {
+  if (!state.graph) return '';
+  const index = state.rhoPreviewIndex;
+  const node = index != null ? state.graph.nodes[index] : null;
+  if (!node) {
+    return `
+      <p class="rho-preview-kicker">Rho Network</p>
+      <h2 class="rho-preview-title">Digital orbital rings</h2>
+      <p class="rho-preview-excerpt">A monochrome tracking view: each ring is one folder around a wireframe core. Hover or select a star to preview its note; click to open it.</p>
+      <p class="rho-preview-meta"><span>${state.graph.meta.note_count} notes</span><span>${state.graph.meta.folder_count} rings</span></p>
+    `;
+  }
+  const incoming = (state.incoming.get(node.id) || []).length;
+  const tags = (node.tags || []).slice(0, 4).map((tag) => `<span class="rho-preview-tag">#${escapeHtml(tag)}</span>`).join('');
+  return `
+    <p class="rho-preview-kicker">${escapeHtml(node.folder || 'root')} · Rho Network</p>
+    <h2 class="rho-preview-title">${escapeHtml(node.title || node.id)}</h2>
+    <p class="rho-preview-excerpt">${escapeHtml(node.excerpt || 'No preview text in this note yet.')}</p>
+    ${tags ? `<div class="rho-preview-tags">${tags}</div>` : ''}
+    <p class="rho-preview-meta"><span>${node.words || 0} words</span><span>${(node.links || []).length} out · ${incoming} in</span></p>
+    <button class="btn btn-primary rho-preview-open" type="button" data-rho-open="${index}">Open note</button>
+  `;
+}
+
+function syncRhoPreview() {
+  if (!els.rhoPreview) return;
+  const show = state.mode === 'universe' && state.galaxyLook === 'rho' && !state.rhoPreviewClosed && Boolean(state.graph);
+  els.rhoPreview.hidden = !show;
+  if (!show) return;
+  const node = state.rhoPreviewIndex != null ? state.graph.nodes[state.rhoPreviewIndex] : null;
+  const palette = node ? (PALETTE[node.community % PALETTE.length] || PALETTE[0]) : null;
+  els.rhoPreviewBody.style.setProperty(
+    '--rho-accent',
+    palette ? `rgb(${palette.map((v) => Math.round(v * 255)).join(' ')})` : 'var(--accent, #7bd3ff)',
+  );
+  els.rhoPreviewBody.innerHTML = rhoPreviewHtml();
+  els.rhoPreviewBody.querySelector('[data-rho-open]')?.addEventListener('click', (event) => {
+    const index = Number(event.currentTarget.dataset.rhoOpen);
+    if (index >= 0) openNote(index);
+  });
+}
+
 function applyBrainMode(mode, { persist = true } = {}) {
   const valid = mode === 'notes' ? 'notes' : 'shell';
   state.brainMode = valid;
@@ -985,6 +1108,8 @@ function wire() {
   applyTheme(prefs.get(THEME_KEY, 'dark'), { persist: false });
   state.starMode = prefs.get('cortex.graph.starMode', 'glow');
   state.brainMode = prefs.get('cortex.graph.brainMode', 'shell');
+  state.galaxyLook = prefs.get('cortex.galaxy.look', 'classic');
+  state.camera.look = state.galaxyLook;
   state.sidebarCollapsed = Boolean(prefs.get(SIDEBAR_COLLAPSED_KEY, false));
   const savedSidebarW = Number(prefs.get(SIDEBAR_WIDTH_KEY, DEFAULT_SIDEBAR_W));
   if (Number.isFinite(savedSidebarW)) setSidebarWidth(savedSidebarW);
@@ -1036,13 +1161,41 @@ function wire() {
   resize.observe(els.atlas);
 
   const pause = document.getElementById('map-pause');
-  function setMotion(enabled) {
-    state.camera.autoRotate = enabled;
-    pause.setAttribute('aria-pressed', String(!enabled));
-    pause.title = enabled ? 'Pause motion' : 'Resume motion';
+  const reduceMotionQuery = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  function syncMotionControl() {
+    const moving = Boolean(state.camera.autoRotate) && !state.reducedMotion;
+    pause.disabled = state.reducedMotion;
+    pause.setAttribute('aria-pressed', String(!moving));
+    pause.title = state.reducedMotion
+      ? 'Motion reduced by system'
+      : moving ? 'Pause motion' : 'Resume motion';
     pause.setAttribute('aria-label', pause.title);
   }
-  setMotion(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function setMotion(enabled) {
+    state.camera.autoRotate = Boolean(enabled);
+    syncMotionControl();
+  }
+  function applyReducedMotion(reduced) {
+    state.reducedMotion = Boolean(reduced);
+    if (state.reducedMotion) state.camera.autoRotate = false;
+    syncMotionControl();
+  }
+  applyReducedMotion(Boolean(reduceMotionQuery?.matches));
+  if (reduceMotionQuery) {
+    const onChange = (event) => {
+      if (event.matches) {
+        applyReducedMotion(true);
+      } else {
+        state.reducedMotion = false;
+        state.camera.autoRotate = true;
+        syncMotionControl();
+      }
+    };
+    if (reduceMotionQuery.addEventListener) reduceMotionQuery.addEventListener('change', onChange);
+    else if (reduceMotionQuery.addListener) reduceMotionQuery.addListener(onChange);
+  }
   pause.onclick = () => setMotion(!state.camera.autoRotate);
   const labels = document.getElementById('map-labels');
   labels.onclick = () => {
@@ -1073,6 +1226,64 @@ function wire() {
       }
       setMode(targetMode);
     });
+  });
+  els.libraryViews?.querySelectorAll('[data-library-view]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.libraryView = button.dataset.libraryView === 'folders' ? 'folders' : 'books';
+      prefs.set(libraryKey(), state.libraryView);
+      syncBento();
+    });
+  });
+  els.libraryFilters?.querySelectorAll('[data-library-filter]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const filter = button.dataset.libraryFilter;
+      state.libraryFilter = ['reading', 'finished', 'pdf'].includes(filter) ? filter : 'all';
+      syncBento();
+    });
+  });
+  if (els.libraryNewBook) els.libraryNewBook.addEventListener('click', () => openBookEditor());
+  if (els.libraryImport) els.libraryImport.addEventListener('click', () => els.libraryImportInput?.click());
+  if (els.libraryImportInput) {
+    els.libraryImportInput.addEventListener('change', () => {
+      handleLibraryImport(els.libraryImportInput.files);
+      els.libraryImportInput.value = '';
+    });
+  }
+  if (els.bookForm) els.bookForm.addEventListener('submit', submitBookForm);
+  if (els.bookClose) els.bookClose.addEventListener('click', closeBookModal);
+  if (els.bookCancel) els.bookCancel.addEventListener('click', closeBookModal);
+  if (els.bookModal) {
+    els.bookModal.addEventListener('click', (event) => {
+      if (event.target === els.bookModal) closeBookModal();
+    });
+  }
+  if (els.confirmOk) els.confirmOk.addEventListener('click', () => resolveConfirm(true));
+  if (els.confirmCancel) els.confirmCancel.addEventListener('click', () => resolveConfirm(false));
+  if (els.confirmModal) {
+    els.confirmModal.addEventListener('click', (event) => {
+      if (event.target === els.confirmModal) resolveConfirm(false);
+    });
+  }
+  if (els.bookProgress) {
+    els.bookPages?.addEventListener('input', () => {
+      if (!els.bookProgress.value.trim() && els.bookPages.value && els.bookCurrentPage.value) {
+        const pages = Number.parseInt(els.bookPages.value, 10);
+        const current = Number.parseInt(els.bookCurrentPage.value, 10);
+        if (pages > 0 && current >= 0) {
+          els.bookProgress.placeholder = `${Math.max(0, Math.min(100, Math.round((current / pages) * 100)))}% (auto)`;
+        }
+      }
+    });
+  }
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (els.confirmModal && !els.confirmModal.hidden) {
+      event.preventDefault();
+      resolveConfirm(false);
+    } else if (els.bookModal && !els.bookModal.hidden) {
+      event.preventDefault();
+      closeBookModal();
+    }
   });
   if (els.mobileMoreBtn) {
     els.mobileMoreBtn.addEventListener('click', () => toggleMobileMoreSheet());
@@ -1202,6 +1413,18 @@ function wire() {
       button.addEventListener('click', () => applyBrainMode(button.dataset.brainMode));
     });
   }
+  document.querySelectorAll('[data-galaxy-look]').forEach((button) => {
+    button.addEventListener('click', () => {
+      applyGalaxyLook(button.dataset.galaxyLook);
+      if (button.closest('#mobile-galaxy-looks')) closeMobileDrawers();
+    });
+  });
+  if (els.rhoPreviewClose) {
+    els.rhoPreviewClose.addEventListener('click', () => {
+      state.rhoPreviewClosed = true;
+      syncRhoPreview();
+    });
+  }
   els.settingsRoads.addEventListener('change', () => {
     prefs.set('cortex.atlas.roads', els.settingsRoads.checked);
     if (state.atlas) state.atlas.setRoads(els.settingsRoads.checked);
@@ -1254,15 +1477,6 @@ function wire() {
   els.settingsMcpTest.addEventListener('click', testMcp);
   els.settingsMcpConfig.addEventListener('click', copyMcpConfig);
   els.settingsUpdate.addEventListener('click', () => checkForUpdates({ manual: true }));
-  if (els.settingsUpdateChannel) {
-    els.settingsUpdateChannel.value = updateChannel();
-    els.settingsUpdateChannel.addEventListener('change', () => {
-      const channel = els.settingsUpdateChannel.value === 'notebook' ? 'notebook' : 'classic';
-      prefs.set('cortex.update.channel', channel);
-      state.update = null;
-      checkForUpdates({ manual: true });
-    });
-  }
   if (els.settingsAutoUpdate) {
     els.settingsAutoUpdate.addEventListener('change', () => {
       const enabled = Boolean(els.settingsAutoUpdate.checked);
@@ -1407,7 +1621,7 @@ async function openListedVault(vault) {
 }
 
 async function forgetVault(vault) {
-  if (vault.id === state.vaultId && state.studio.dirty && !(await saveStudioDraft())) return;
+  if (vault.id === state.vaultId && state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
   try {
     await api.forgetVault(vault.id);
     if (vault.id === state.vaultId) {
@@ -1427,7 +1641,7 @@ async function forgetVault(vault) {
 
 async function switchVault(id, view) {
   const { graph, version } = await api.fetchGraph(id);
-  if (state.studio.dirty && !(await saveStudioDraft())) return;
+  if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
   resetVaultState();
   state.vaultId = id;
   state.version = version;
@@ -1450,6 +1664,11 @@ function resetVaultState() {
   clearTimeout(state.studio.autoSaveTimer);
   state.studio.dirty = false;
   state.studio.saving = false;
+  state.studio.savingPromise = null;
+  state.studio.saveFailed = false;
+  studioSaveError = '';
+  state.libraryView = null;
+  state.libraryFilter = 'all';
   state.studio.mobileReading = false;
   els.tourButton.hidden = true;
   state.cache.clear();
@@ -1521,6 +1740,7 @@ async function refreshGraph() {
 function applyGraph(graph) {
   state.graph = graph;
   state.meta = graph.meta;
+  if (state.rhoPreviewIndex != null && !graph.nodes[state.rhoPreviewIndex]) state.rhoPreviewIndex = null;
   if (!state.live && !localvault.isDeviceGraph(graph)) {
     const overrides = prefs.get(staticNoteOverridesKey(), {});
     for (const node of graph.nodes) {
@@ -1569,6 +1789,7 @@ function applyGraph(graph) {
     state.renderer.onContextLost = () => ui.toast('Graphics context lost — reload to restore');
   }
   state.renderer.setStarMode(state.starMode);
+  state.renderer.setGalaxyLook(state.galaxyLook);
   state.renderer.brainMode = state.brainMode;
   state.renderer.setGraph(graph);
   state.renderer.setFolderFilter(state.hidden);
@@ -1754,7 +1975,7 @@ function loop(now) {
   // The boards and Notes Studio are DOM: no scene to draw, and no reason to keep paying for one.
   if (state.mode === 'decisions' || state.mode === 'bento' || state.mode === 'notes') return;
 
-  if (state.camera.autoRotate) state.time += dt;
+  state.time = advanceShaderTime(state.time, dt, state.camera.autoRotate && !state.reducedMotion);
 
   if (state.brain !== state.brainTarget) {
     const delta = state.brainTarget - state.brain;
@@ -1969,7 +2190,7 @@ function formatDate(progress) {
 async function setMode(mode, { persist = true, animate = true } = {}) {
   const prevMode = state.mode;
   if (prevMode === 'notes' && mode !== 'notes') {
-    if (state.studio.dirty && !(await saveStudioDraft())) return;
+    if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
     cleanupStudioCanvas();
   }
   closeToolbarMoreMenu();
@@ -1978,6 +2199,7 @@ async function setMode(mode, { persist = true, animate = true } = {}) {
   ui.setModeButtons(mode);
   syncMobileMoreState();
   syncSettingsViews();
+  syncGalaxyLookUI();
 
   const notesMode = mode === 'notes';
   const atlasMode = mode === 'atlas';
@@ -2016,7 +2238,7 @@ async function setMode(mode, { persist = true, animate = true } = {}) {
     els.atlas.focus({ preventScroll: true });
   } else if (!domMode && state.renderer) {
     state.brainTarget = mode === 'brain' ? 1 : 0;
-    if (!animate || !state.camera.autoRotate) state.brain = state.brainTarget;
+    if (!animate || !state.camera.autoRotate || state.reducedMotion) state.brain = state.brainTarget;
     state.renderer.setScene(mode);
     state.camera.frame(mode);
     if (state.local) frameLocal(state.local.nodes);
@@ -2026,7 +2248,8 @@ async function setMode(mode, { persist = true, animate = true } = {}) {
   }
 
   if (prevMode === 'notes' && !domMode && state.detail) renderPanel(state.detail);
-  if (mode === 'replay' && animate && state.camera.autoRotate) {
+  if (bentoMode) syncBento();
+  if (mode === 'replay' && animate && state.camera.autoRotate && !state.reducedMotion) {
     beginReplay();
   } else {
     state.replay.playing = false;
@@ -2414,14 +2637,365 @@ function deleteCustomTally(id) {
   renderSidebarTallies();
 }
 
+function resolveConfirm(value) {
+  const resolve = state.confirmResolve;
+  state.confirmResolve = null;
+  if (els.confirmModal) els.confirmModal.hidden = true;
+  if (resolve) resolve(Boolean(value));
+}
+
+function confirmDialog({ title = 'Delete this note?', copy = '', confirmLabel = 'Delete' } = {}) {
+  if (!els.confirmModal) return Promise.resolve(false);
+  if (state.confirmResolve) resolveConfirm(false);
+  if (els.confirmTitle) els.confirmTitle.textContent = title;
+  if (els.confirmCopy) els.confirmCopy.textContent = copy;
+  if (els.confirmOk) els.confirmOk.textContent = confirmLabel;
+  els.confirmModal.hidden = false;
+  els.confirmCancel?.focus();
+  return new Promise((resolve) => {
+    state.confirmResolve = resolve;
+  });
+}
+
+function bookFolderOptions() {
+  if (!els.bookFolderList || !state.graph) return;
+  els.bookFolderList.innerHTML = (state.graph.meta.folders || [])
+    .filter((folder) => folder.name && folder.name !== '(root)')
+    .map((folder) => `<option value="${escapeHtml(folder.name)}"></option>`)
+    .join('');
+}
+
+function openBookEditor(id = null) {
+  if (!canManageVault()) {
+    ui.toast(state.readOnly ? 'This vault is open read-only' : 'Open a live or device vault to manage books');
+    return;
+  }
+  if (!els.bookModal || !els.bookForm) return;
+  bookFolderOptions();
+  const node = id ? state.graph?.nodes.find((item) => item.id === id) : null;
+  if (id && !node) {
+    ui.toast('That book is not in this vault any more');
+    return;
+  }
+  if (node && isPdfDetail(node)) {
+    ui.toast('PDF sources keep their file name. Delete and re-import to rename.');
+    return;
+  }
+  state.bookDialog = { mode: node ? 'edit' : 'create', id: node ? id : null };
+  const values = node ? bookTools.bookFormValues(node) : {
+    title: '', author: '', status: 'to-read', pages: '', currentPage: '', progress: '',
+  };
+  if (els.bookTitle) els.bookTitle.value = values.title || '';
+  if (els.bookAuthor) els.bookAuthor.value = values.author || '';
+  if (els.bookStatus) els.bookStatus.value = values.status || 'to-read';
+  if (els.bookPages) els.bookPages.value = values.pages ?? '';
+  if (els.bookCurrentPage) els.bookCurrentPage.value = values.currentPage ?? '';
+  if (els.bookProgress) els.bookProgress.value = values.progress ?? '';
+  if (els.bookFolder) els.bookFolder.value = node ? node.folder : 'Books';
+  if (els.bookFolderField) els.bookFolderField.hidden = Boolean(node);
+  if (els.bookModalKicker) els.bookModalKicker.textContent = node ? 'Library · Edit book' : 'Library · New book';
+  if (els.bookModalTitle) els.bookModalTitle.textContent = node ? 'Edit book' : 'New book';
+  if (els.bookSubmit) {
+    els.bookSubmit.textContent = node ? 'Save changes' : 'Create book';
+    els.bookSubmit.disabled = false;
+  }
+  if (els.bookHelp) {
+    els.bookHelp.textContent = node
+      ? 'Only book frontmatter changes. The note body, links and other properties stay untouched.'
+      : 'Cortex writes a new Markdown note under the folder you choose. You can edit the title, author, status and progress later.';
+  }
+  els.bookModal.hidden = false;
+  setTimeout(() => els.bookTitle?.focus(), 0);
+}
+
+function closeBookModal() {
+  if (els.bookModal) els.bookModal.hidden = true;
+  state.bookDialog = { mode: null, id: null };
+}
+
+function readBookForm() {
+  return {
+    title: (els.bookTitle?.value || '').trim(),
+    author: (els.bookAuthor?.value || '').trim(),
+    status: els.bookStatus?.value || 'to-read',
+    pages: els.bookPages?.value || '',
+    currentPage: els.bookCurrentPage?.value || '',
+    progress: els.bookProgress?.value || '',
+  };
+}
+
+async function submitBookForm(event) {
+  event?.preventDefault();
+  if (!canManageVault()) {
+    ui.toast('This vault is open read-only');
+    return;
+  }
+  const fields = readBookForm();
+  if (!fields.title) {
+    els.bookTitle?.focus();
+    ui.toast('Give the book a title');
+    return;
+  }
+  const { mode, id } = state.bookDialog;
+  if (els.bookSubmit) {
+    els.bookSubmit.disabled = true;
+    els.bookSubmit.textContent = 'Saving…';
+  }
+  try {
+    let targetId = null;
+    if (mode === 'edit' && id) {
+      if (state.live && !state.readOnly) {
+        const detail = await api.fetchNote(id, state.vaultId);
+        const next = bookTools.updateBookMarkdown(detail.raw ?? detail.markdown ?? '', fields);
+        const result = await api.saveNote({ id, content: next }, state.vaultId);
+        state.version = result.version;
+        state.cache.delete(id);
+        await refreshGraph();
+        targetId = id;
+      } else if (localvault.isDeviceGraph(state.graph)) {
+        const node = state.graph.nodes.find((item) => item.id === id);
+        const next = bookTools.updateBookMarkdown(node?.raw ?? node?.body ?? '', fields);
+        const saved = await localvault.updateLocalNote(id, next);
+        if (!saved) throw new Error('Could not update that book.');
+        await reloadVaultGraph();
+        targetId = id;
+      } else {
+        throw new Error('This vault is open read-only');
+      }
+      closeBookModal();
+      ui.toast(`Updated “${fields.title}”`);
+    } else {
+      const content = bookTools.buildBookMarkdown(fields);
+      const folder = (els.bookFolder?.value || '').trim().replace(/^\/+|\/+$/g, '') || 'Books';
+      if (state.live && !state.readOnly) {
+        const result = await api.saveNote({ title: fields.title, folder, content }, state.vaultId);
+        state.version = result.version;
+        await refreshGraph();
+        targetId = result.id;
+      } else if (localvault.isDeviceGraph(state.graph)) {
+        const created = await localvault.createLocalNote({ title: fields.title, content, folder });
+        await reloadVaultGraph();
+        targetId = created.id;
+      } else {
+        throw new Error('This vault is open read-only');
+      }
+      closeBookModal();
+      ui.toast(`Created book “${fields.title}”`);
+    }
+    state.libraryView = 'books';
+    state.libraryFilter = 'all';
+    if (state.vaultId) prefs.set(libraryKey(), 'books');
+    syncBento();
+    const idx = targetId ? nodeIndex(targetId) : -1;
+    if (idx >= 0) {
+      setMode('notes');
+      await openNote(idx, { reveal: true });
+      if (mode !== 'edit') setStudioEditorMode('live');
+    }
+  } catch (error) {
+    ui.toast(error.message || 'Could not save the book');
+  } finally {
+    if (els.bookSubmit) {
+      els.bookSubmit.disabled = false;
+      els.bookSubmit.textContent = mode === 'edit' ? 'Save changes' : 'Create book';
+    }
+  }
+}
+
+async function confirmDeleteBook(id) {
+  if (!canManageVault()) {
+    ui.toast('This vault is open read-only');
+    return;
+  }
+  const node = state.graph?.nodes.find((item) => item.id === id);
+  if (!node) return;
+  const isPdf = isPdfDetail(node);
+  const kindLabel = isPdf ? 'PDF source' : 'book';
+  const extra = isPdf
+    ? ' Its marks and the PDF file will be removed from this vault.'
+    : ' The Markdown file will be removed from this vault.';
+  const ok = await confirmDialog({
+    title: `Delete ${kindLabel} “${node.title}”?`,
+    copy: `This cannot be undone.${extra}`,
+    confirmLabel: isPdf ? 'Delete PDF' : 'Delete book',
+  });
+  if (!ok) return;
+  try {
+    if (state.live && !state.readOnly) {
+      const result = await api.deleteNote(id, state.vaultId);
+      state.version = result.version;
+      state.cache.delete(id);
+      await refreshGraph();
+    } else if (localvault.isDeviceGraph(state.graph)) {
+      const removed = await localvault.deleteLocalNote(id);
+      if (!removed) throw new Error('That note was already removed.');
+      await reloadVaultGraph();
+    } else {
+      throw new Error('This vault is open read-only');
+    }
+    state.studio.tabs = state.studio.tabs.filter((tabId) => tabId !== id);
+    if (state.vaultId) prefs.set(studioTabsKey(), state.studio.tabs);
+    if (state.studio.activeId === id) state.studio.activeId = null;
+    if (state.pendingPdfPage?.id === id) state.pendingPdfPage = null;
+    if (state.detail?.id === id) {
+      state.detail = null;
+      state.draft = '';
+      state.selected = null;
+      state.studio.dirty = false;
+      if (state.mode === 'notes') {
+        cleanupStudioCanvas();
+        ensureStudioActiveNote();
+        renderNotesStudio();
+      } else {
+        closePanel();
+      }
+    }
+    syncBento();
+    ui.toast(`Deleted “${node.title}”`);
+  } catch (error) {
+    ui.toast(error.message || 'Could not delete that item');
+  }
+}
+
+function hasBookFrontmatter(text) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)(?:\r?\n|$)/.exec(String(text || ''));
+  if (!match) return false;
+  const fm = match[1];
+  return /^type\s*:\s*book\b/im.test(fm) || /^tags\s*:.*\bbook\b/im.test(fm);
+}
+
+async function saveImportedMarkdown(filename, text, folder = 'Books') {
+  const stem = String(filename || 'Imported book').replace(/\.(md|markdown|mdown|txt)$/i, '').trim() || 'Imported book';
+  let title = stem;
+  const content = hasBookFrontmatter(text)
+    ? String(text).replace(/\r\n?/g, '\n')
+    : bookTools.updateBookMarkdown(String(text || ''), { title: stem, status: 'to-read' });
+  const fmTitle = /^title\s*:\s*(.+)$/im.exec(String(text || '').slice(0, 2000));
+  if (hasBookFrontmatter(text) && fmTitle) title = fmTitle[1].trim().replace(/^["']|["']$/g, '') || stem;
+  if (state.live && !state.readOnly) {
+    const result = await api.saveNote({ title, folder, content }, state.vaultId);
+    state.version = result.version;
+    return result.id;
+  }
+  if (localvault.isDeviceGraph(state.graph)) {
+    const created = await localvault.createLocalNote({ title, content, folder });
+    return created.id;
+  }
+  throw new Error('This vault is open read-only');
+}
+
+async function handleLibraryImport(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  if (!canManageVault()) {
+    ui.toast('This vault is open read-only');
+    return;
+  }
+  const imported = [];
+  const failed = [];
+  for (const file of files) {
+    const name = file?.name || '';
+    try {
+      if (/\.pdf$/i.test(name)) {
+        if (state.live && !state.readOnly) {
+          const result = await api.importPdf(file, 'Books', state.vaultId);
+          state.version = result.version;
+          imported.push(result.id);
+        } else if (localvault.isDeviceGraph(state.graph)) {
+          const bytes = await file.arrayBuffer();
+          const result = await localvault.importLocalPdf({ bytes, filename: name, folder: 'Books' });
+          imported.push(result.id);
+        } else {
+          throw new Error('This vault is open read-only');
+        }
+      } else if (/\.(md|markdown|mdown|txt)$/i.test(name)) {
+        const text = await file.text();
+        const id = await saveImportedMarkdown(name, text, 'Books');
+        imported.push(id);
+      } else {
+        failed.push(`${name || 'file'} (unsupported)`);
+      }
+    } catch (error) {
+      failed.push(`${name}: ${error.message || 'import failed'}`);
+    }
+  }
+  if (imported.length) {
+    await reloadVaultGraph();
+    state.libraryView = 'books';
+    state.libraryFilter = 'all';
+    if (state.vaultId) prefs.set(libraryKey(), 'books');
+    syncBento();
+  }
+  if (failed.length && !imported.length) ui.toast(failed[0]);
+  else if (failed.length) ui.toast(`Imported ${imported.length}, failed: ${failed[0]}`);
+  else ui.toast(`Imported ${imported.length} ${imported.length === 1 ? 'file' : 'files'} into Books`);
+}
+
+function libraryKey() {
+  return `cortex.library.view.${vaultStorageKey()}`;
+}
+
+function syncLibraryControls(books, hasBooks) {
+  const showBooks = hasBooks && state.libraryView === 'books';
+  const canManage = canManageVault();
+  if (els.libraryActions) els.libraryActions.hidden = !canManage;
+  if (els.libraryControls) els.libraryControls.hidden = !hasBooks;
+  if (els.libraryFilters) els.libraryFilters.hidden = !showBooks;
+  if (els.libraryViews) {
+    els.libraryViews.querySelectorAll('[data-library-view]').forEach((button) => {
+      const active = button.dataset.libraryView === state.libraryView;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+  if (els.libraryFilters) {
+    els.libraryFilters.querySelectorAll('[data-library-filter]').forEach((button) => {
+      const active = button.dataset.libraryFilter === state.libraryFilter;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+  if (els.bentoTitle) els.bentoTitle.textContent = showBooks ? 'Books' : 'Library';
+  if (els.bentoSub) {
+    const pdfCount = books.filter((book) => book.isPdf).length;
+    els.bentoSub.textContent = showBooks
+      ? `${books.length} ${books.length === 1 ? 'book' : 'books'}${pdfCount ? ` (${pdfCount} PDF ${pdfCount === 1 ? 'source' : 'sources'})` : ''} from this vault, with reading progress from frontmatter.`
+      : 'Browse folders and their most connected notes.';
+  }
+}
+
 /** The bento board is DOM, so a folder toggle is a cheap re-render. */
 function syncBento() {
   if (!state.graph) return;
-  ui.renderBento(els.bentoBoard, state.graph, state.hidden, {
-    onOpen: openDecision,
-    onFolder: openFolderInGraph,
-    palette: PALETTE,
-  });
+  const books = ui.bookShelfItems(state.graph.nodes);
+  const hasBooks = books.length > 0;
+  if (!hasBooks) {
+    state.libraryView = 'folders';
+  } else if (state.libraryView !== 'books' && state.libraryView !== 'folders') {
+    const saved = prefs.get(libraryKey(), 'books');
+    state.libraryView = saved === 'folders' ? 'folders' : 'books';
+  }
+  const booksView = hasBooks && state.libraryView === 'books';
+  if (els.bentoBoard) els.bentoBoard.classList.toggle('is-books', booksView);
+  if (booksView) {
+    if (!['all', 'reading', 'finished', 'pdf'].includes(state.libraryFilter)) state.libraryFilter = 'all';
+    ui.renderBookShelf(els.bentoBoard, ui.filterBooks(books, state.libraryFilter), {
+      filter: state.libraryFilter,
+      onOpen: openDecision,
+      onEdit: (id) => openBookEditor(id),
+      onDelete: (id) => confirmDeleteBook(id),
+      onNew: () => openBookEditor(),
+      onImport: () => els.libraryImportInput?.click(),
+      canManage: canManageVault(),
+    });
+  } else {
+    ui.renderBento(els.bentoBoard, state.graph, state.hidden, {
+      onOpen: openDecision,
+      onFolder: openFolderInGraph,
+      palette: PALETTE,
+    });
+  }
+  syncLibraryControls(books, hasBooks);
 }
 
 /* ---------- atlas ---------- */
@@ -2553,16 +3127,9 @@ function renderAbout() {
   if (els.settingsUpdate) {
     els.settingsUpdate.disabled = Boolean(about.offline);
   }
-  if (els.settingsUpdateChannel) {
-    els.settingsUpdateChannel.disabled = Boolean(about.offline);
-  }
 }
 
 /* ---------- updates ---------- */
-
-const updateChannel = () =>
-  prefs.get('cortex.update.channel', 'classic') === 'notebook' ? 'notebook' : 'classic';
-const updateLabel = (channel) => (channel === 'notebook' ? 'AI Notebook' : 'Cortex');
 
 async function checkForUpdates({ manual = false } = {}) {
   if (!state.live) {
@@ -2574,20 +3141,17 @@ async function checkForUpdates({ manual = false } = {}) {
     return;
   }
   try {
-    const channel = updateChannel();
-    const info = await api.updateInfo(channel);
+    const info = await api.updateInfo();
     state.update = info;
     renderAbout();
     if (info.disabled) {
       if (manual) ui.toast(info.error || 'Offline mode is enabled; update checks are disabled');
     } else if (info.available) {
       showUpdateBanner(info);
-      if (manual) ui.toast(`${updateLabel(channel)} ${info.latest} is available`);
+      if (manual) ui.toast(`Cortex ${info.latest} is available`);
     } else if (manual) {
       ui.toast(
-        info.error
-          ? `Could not check for updates: ${info.error}`
-          : `${updateLabel(channel)} is up to date`,
+        info.error ? `Could not check for updates: ${info.error}` : 'Cortex is up to date',
       );
     }
   } catch (error) {
@@ -2597,7 +3161,7 @@ async function checkForUpdates({ manual = false } = {}) {
 
 function showUpdateBanner(info) {
   if (prefs.get('cortex.update.dismissed', '') === info.latest) return;
-  els.updateText.textContent = `${updateLabel(info.channel || updateChannel())} ${info.latest} is available`;
+  els.updateText.textContent = `Cortex ${info.latest} is available`;
   els.updateAction.textContent = info.can_install ? 'Update' : 'Download';
   els.updateAction.hidden = false;
   els.updateClose.hidden = false;
@@ -2618,16 +3182,14 @@ async function installUpdate() {
     if (url) window.open(url, '_blank', 'noopener');
     return;
   }
-  const channel = info.channel || updateChannel();
-  const label = updateLabel(channel);
   const confirmed = window.confirm(
-    `Install ${label} ${info.latest} now?\n\nCortex will close and reopen when the installer finishes.`,
+    `Install Cortex ${info.latest} now?\n\nCortex will close and reopen when the installer finishes.`,
   );
   if (!confirmed) return;
   els.updateAction.disabled = true;
-  els.updateText.textContent = `Downloading ${label} ${info.latest}…`;
+  els.updateText.textContent = `Downloading Cortex ${info.latest}…`;
   try {
-    const result = await api.installUpdate(channel);
+    const result = await api.installUpdate();
     els.updateText.textContent = result.message || 'Installing…';
     els.updateAction.hidden = true;
     els.updateClose.hidden = true;
@@ -3141,7 +3703,13 @@ function setHover(index) {
   state.hover = index;
   state.renderer.setFocus(index);
   if (index == null) ui.hideTooltip();
-  else ui.showTooltip(state.graph.nodes[index], state.pointerX, state.pointerY);
+  else {
+    ui.showTooltip(state.graph.nodes[index], state.pointerX, state.pointerY);
+    if (index !== state.rhoPreviewIndex) {
+      state.rhoPreviewIndex = index;
+      if (state.mode === 'universe' && state.galaxyLook === 'rho') syncRhoPreview();
+    }
+  }
   els.canvas.style.cursor = index != null ? 'pointer' : '';
 }
 
@@ -3228,7 +3796,7 @@ function onVisibility() {
 
 function isTyping() {
   const active = document.activeElement;
-  return active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+  return Boolean(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable));
 }
 
 function onKeyDown(event) {
@@ -3416,7 +3984,7 @@ async function openNote(index, { record = true, reveal = true } = {}) {
   if (!node) return;
   const token = ++openToken;
   if (hasUnsavedEdits(node.id)) return;
-  if (state.studio.dirty && !(await saveStudioDraft())) return;
+  if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
   if (token !== openToken) return;
   const detail = await getDetail(node);
   // Keep the current selection and draft if edits began during the fetch.
@@ -3430,6 +3998,7 @@ async function openNote(index, { record = true, reveal = true } = {}) {
   recordRecentNote(node.id);
   ensureTabInStudio(node.id, true);
   state.detail = detail;
+  state.rhoPreviewIndex = index;
   state.draft = detail.raw ?? detail.markdown ?? '';
   state.editing = false;
   state.studio.dirty = false;
@@ -3450,17 +4019,59 @@ async function openNote(index, { record = true, reveal = true } = {}) {
 
 async function getDetail(node) {
   if (state.live) {
-    if (state.cache.has(node.id)) return state.cache.get(node.id);
+    if (state.cache.has(node.id)) return enrichDetail(state.cache.get(node.id));
     try {
       const detail = await api.fetchNote(node.id, state.vaultId);
       state.cache.set(node.id, detail);
-      return detail;
+      return enrichDetail(detail);
     } catch (error) {
       ui.toast(error.message || 'Could not open that note');
       return null;
     }
   }
-  return localDetail(node);
+  return enrichDetail(localDetail(node));
+}
+
+function outgoingFromGraph(id) {
+  if (!state.graph) return [];
+  const source = nodeIndex(id);
+  if (source < 0) return [];
+  const seen = new Set([id]);
+  const items = [];
+  for (const edge of state.graph.edges) {
+    if (edge.source !== source) continue;
+    const target = state.graph.nodes[edge.target];
+    if (!target || seen.has(target.id)) continue;
+    seen.add(target.id);
+    items.push({
+      id: target.id,
+      title: target.title,
+      folder: target.folder,
+      weight: edge.weight,
+      snippet: target.excerpt || undefined,
+    });
+    if (items.length >= 24) break;
+  }
+  return items;
+}
+
+/** Merge graph properties, outgoing links, typed trail and book metadata. */
+function enrichDetail(detail) {
+  if (!detail) return detail;
+  const idx = nodeIndex(detail.id);
+  const node = idx >= 0 && state.graph ? state.graph.nodes[idx] : null;
+  const properties = { ...(node?.properties || {}), ...(detail.properties || {}) };
+  const outgoing = detail.outgoing?.length ? detail.outgoing : outgoingFromGraph(detail.id);
+  const trail = ui.typedNavigation(properties, {
+    currentId: detail.id,
+    resolve: (target) => resolveTarget(target),
+    getNode: (id) => {
+      const hit = nodeIndex(id);
+      return hit >= 0 ? state.graph.nodes[hit] : null;
+    },
+  });
+  const book = ui.bookInfo({ ...node, ...detail, properties });
+  return { ...detail, properties, outgoing, trail, book };
 }
 
 function extractLocalMentionSnippet(body, needle, fallback = '') {
@@ -3540,6 +4151,8 @@ function localDetail(node) {
     review_on: card?.review_on,
     supersedes: card?.supersedes,
     evidence: card?.evidence,
+    properties: node.properties || {},
+    outgoing: outgoingFromGraph(node.id),
   };
 }
 
@@ -3581,7 +4194,168 @@ function isVaultWritable() {
   return (state.live && !state.readOnly) || !state.live;
 }
 
+function isPdfDetail(detail) {
+  return Boolean(detail && (detail.kind === 'pdf' || /\.pdf$/i.test(detail.id || '')));
+}
+
+/** True when this vault can create, edit and delete books/PDFs. */
+function canManageVault() {
+  return (state.live && !state.readOnly) || localvault.isDeviceGraph(state.graph);
+}
+
+async function reloadVaultGraph() {
+  if (localvault.isDeviceGraph(state.graph)) {
+    const graph = await localvault.loadLocalGraph();
+    if (graph) {
+      applyGraph(graph);
+      state.version = null;
+    }
+    return;
+  }
+  await refreshGraph();
+}
+
+function pdfViewerOptions(pdfId) {
+  const device = localvault.isDeviceGraph(state.graph);
+  return {
+    pdfId,
+    loadBytes: async () => {
+      if (device) {
+        const bytes = await localvault.readLocalPdf(pdfId);
+        if (!bytes) throw new Error('This PDF is not stored on this device.');
+        return bytes;
+      }
+      return api.fetchPdf(pdfId, state.vaultId);
+    },
+    loadMarks: async () => {
+      if (device) return localvault.readLocalPdfMarks(pdfId);
+      if (!state.live) return { pages: null, marks: [] };
+      return api.fetchPdfMarks(pdfId, state.vaultId);
+    },
+    saveMarks: async (marks, pages) => {
+      if (!canManageVault()) throw new Error('This vault is open read-only');
+      if (device) return localvault.saveLocalPdfMarks(pdfId, marks, pages);
+      return api.savePdfMarks({ id: pdfId, marks, pages }, state.vaultId);
+    },
+    getMarkdownNotes: () => (state.graph?.nodes || [])
+      .filter((node) => !isPdfDetail(node))
+      .map((node) => ({ id: node.id, title: node.title, folder: node.folder, kind: node.kind })),
+    linkMark: (mark, choice) => linkPdfMark(pdfId, mark, choice),
+    onOpenNote: (id) => {
+      const idx = nodeIndex(id);
+      if (idx >= 0) openNote(idx);
+    },
+    onToast: (message) => ui.toast(message),
+  };
+}
+
+/** Add a page citation to an existing note or create a new source note. */
+async function linkPdfMark(pdfId, mark, { noteId = null, newTitle = '' } = {}) {
+  const citation = citationFor(pdfId, mark.page);
+  const device = localvault.isDeviceGraph(state.graph);
+
+  if (device) {
+    if (newTitle) {
+      const content = `# ${newTitle}\n\n## Source\n\n${citation}\n\n## Notes\n\n`;
+      const created = await localvault.createLocalNote({ title: newTitle, content, folder: 'Sources' });
+      await reloadVaultGraph();
+      return { noteId: created.id, title: newTitle, added: true };
+    }
+    const node = state.graph.nodes.find((item) => item.id === noteId);
+    if (!node) throw new Error('That note is not in this vault any more.');
+    const next = appendCitation(node.raw ?? node.body ?? '', citation);
+    const saved = await localvault.updateLocalNote(noteId, next.markdown);
+    if (!saved) throw new Error('Could not update that note.');
+    await reloadVaultGraph();
+    return { noteId, title: node.title, added: next.added };
+  }
+
+  if (!state.live || state.readOnly) throw new Error('This vault is open read-only');
+  if (newTitle) {
+    const content = `# ${newTitle}\n\n## Source\n\n${citation}\n\n## Notes\n\n`;
+    const result = await api.saveNote({ title: newTitle, folder: 'Sources', content }, state.vaultId);
+    state.version = result.version;
+    await refreshGraph();
+    return { noteId: result.id, title: newTitle, added: true };
+  }
+  const detail = await api.fetchNote(noteId, state.vaultId);
+  const next = appendCitation(detail.raw ?? detail.markdown ?? '', citation);
+  const result = await api.saveNote({ id: noteId, content: next.markdown }, state.vaultId);
+  state.version = result.version;
+  state.cache.delete(noteId);
+  await refreshGraph();
+  return { noteId, title: detail.title, added: next.added };
+}
+
+function cleanupPanelPdf() {
+  if (state.panelPdfController) {
+    try { state.panelPdfController.destroy(); } catch { /* ignore teardown error */ }
+    state.panelPdfController = null;
+  }
+}
+
+function mountPanelPdf(detail, host) {
+  cleanupPanelPdf();
+  if (!host) return;
+  const pending = state.pendingPdfPage?.id === detail.id ? state.pendingPdfPage.page : null;
+  if (pending) state.pendingPdfPage = null;
+  const controller = mountPdfViewer(host, pdfViewerOptions(detail.id));
+  state.panelPdfController = controller;
+  if (pending) controller.goToPage(pending);
+}
+
+function mountStudioPdf(detail, host) {
+  if (state.studio.pdfController) {
+    try { state.studio.pdfController.destroy(); } catch { /* ignore */ }
+    state.studio.pdfController = null;
+  }
+  if (!host) return;
+  const pending = state.pendingPdfPage?.id === detail.id ? state.pendingPdfPage.page : null;
+  if (pending) state.pendingPdfPage = null;
+  const controller = mountPdfViewer(host, pdfViewerOptions(detail.id));
+  state.studio.pdfController = controller;
+  if (pending) controller.goToPage(pending);
+}
+
+async function openPdfSource(pdfId, page = null) {
+  const index = nodeIndex(pdfId);
+  if (index < 0) return;
+  if (page) state.pendingPdfPage = { id: pdfId, page };
+  else if (state.pendingPdfPage?.id !== pdfId) state.pendingPdfPage = null;
+  if (state.mode === 'notes') {
+    await openNoteInStudio(pdfId, { reveal: true });
+    return;
+  }
+  await openNote(index);
+}
+
 function renderPanel(detail, { preserveScroll = null } = {}) {
+  cleanupPanelPdf();
+  if (isPdfDetail(detail)) {
+    els.panelBody.innerHTML = ui.pdfPanelHtml(detail);
+    els.panelBody.scrollTop = preserveScroll !== null ? preserveScroll : 0;
+    els.panel.hidden = false;
+    ui.setCrumbs(`${state.meta.title} / ${detail.folder}`);
+    syncHistory();
+    els.panelActions.innerHTML = '';
+    const studioBtn = document.createElement('button');
+    studioBtn.type = 'button';
+    studioBtn.className = 'btn btn-primary';
+    studioBtn.textContent = 'Open in Notes';
+    studioBtn.title = 'Open this PDF source in Notes Studio';
+    studioBtn.addEventListener('click', () => {
+      if (isMobileViewport()) state.studio.mobileReading = true;
+      setMode('notes');
+      openNoteInStudio(detail.id, { reveal: true });
+    });
+    els.panelActions.appendChild(studioBtn);
+    mountPanelPdf(detail, els.panelBody.querySelector('#panel-pdf-host'));
+    document.querySelectorAll('.folder-note').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.noteId === detail.id);
+    });
+    renderSidebarTallies();
+    return;
+  }
   // The body usually repeats its title as an H1; the panel already shows it.
   let markdown = detail.markdown || '';
   const heading = /^\s*#\s+(.+)\r?\n/.exec(markdown);
@@ -3712,6 +4486,14 @@ async function openWikilinkTarget(rawTarget, linkEl = null) {
     return;
   }
 
+  const targetIndex = nodeIndex(id);
+  const targetNode = targetIndex >= 0 ? state.graph.nodes[targetIndex] : null;
+  if (targetNode && isPdfDetail(targetNode)) {
+    const page = pageFromTarget(targetStr) || (anchorText ? pageFromTarget(`#${anchorText}`) : null);
+    await openPdfSource(id, page);
+    return;
+  }
+
   if (state.mode === 'notes') {
     await openNoteInStudio(id, { reveal: true });
     if (anchorText) {
@@ -3720,8 +4502,7 @@ async function openWikilinkTarget(rawTarget, linkEl = null) {
     return;
   }
 
-  const index = nodeIndex(id);
-  if (index >= 0) await openNote(index);
+  if (targetIndex >= 0) await openNote(targetIndex);
 }
 
 function wireProseInteractions(container, noteId) {
@@ -3812,6 +4593,7 @@ function focusDecisionTrail() {
 
 function closePanel() {
   if (els.panel.hidden) return;
+  cleanupPanelPdf();
   if (state.local) clearLocalGraph({ resetCamera: true, rerender: false });
   openToken += 1;
   setPanelExpanded(false);
@@ -4038,6 +4820,14 @@ function setStudioMobileReading(reading) {
 }
 
 function cleanupStudioCanvas() {
+  if (state.studio.pdfController) {
+    try {
+      state.studio.pdfController.destroy();
+    } catch {
+      /* ignore teardown error */
+    }
+    state.studio.pdfController = null;
+  }
   if (state.studio.liveController) {
     try {
       state.studio.liveController.destroy();
@@ -4113,7 +4903,7 @@ function ensureTabInStudio(noteId, makeActive = true) {
 }
 
 async function closeStudioTab(noteId) {
-  if (state.studio.activeId === noteId && state.studio.dirty && !(await saveStudioDraft())) return;
+  if (state.studio.activeId === noteId && state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
   const idx = state.studio.tabs.indexOf(noteId);
   if (idx < 0) return;
   state.studio.tabs.splice(idx, 1);
@@ -4330,19 +5120,23 @@ function renderNotesStudioHeaderControls() {
     els.notesPinBtn.setAttribute('aria-pressed', String(pinned));
     els.notesPinBtn.title = pinned ? 'Unpin note (p)' : 'Pin note to sidebar (p)';
   }
+  const pdfSource = isPdfDetail(detail);
   if (els.notesViewModes) {
     const writable = isVaultWritable();
     const activeMode = effectiveStudioViewMode();
     els.notesViewModes.querySelectorAll('[data-editor-mode]').forEach((btn) => {
       const mode = btn.dataset.editorMode;
-      const active = activeMode === mode;
+      const active = !pdfSource && activeMode === mode;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
-      btn.disabled = !writable && mode !== 'read';
+      btn.disabled = pdfSource || (!writable && mode !== 'read');
     });
   }
   if (els.notesSaveStatus) {
-    if (!isVaultWritable()) {
+    if (pdfSource) {
+      els.notesSaveStatus.textContent = 'PDF source';
+      els.notesSaveStatus.dataset.state = 'readonly';
+    } else if (!isVaultWritable()) {
       els.notesSaveStatus.textContent = 'Read-only';
       els.notesSaveStatus.dataset.state = 'readonly';
     } else if (state.studio.saving) {
@@ -4387,6 +5181,7 @@ function renderNotesStudioDocument({ preserveScroll = null } = {}) {
   const folderRgb = PALETTE[cIdx % PALETTE.length];
 
   ui.renderNotesStudioCanvas(els.notesCanvas, detail, {
+    detail,
     viewMode: effectiveMode,
     draft,
     markdownHtml: html,
@@ -4423,57 +5218,21 @@ function renderNotesStudioDocument({ preserveScroll = null } = {}) {
     bar.style.setProperty('--confidence', `${bar.dataset.confidence}%`);
   });
 
-  if (effectiveMode === 'live') {
+  if (isPdfDetail(detail)) {
+    mountStudioPdf(detail, els.notesCanvas.querySelector('#studio-pdf-host'));
+  } else if (effectiveMode === 'live') {
     const liveHost = els.notesCanvas.querySelector('#studio-live-host');
+    const toolbarEl = els.notesCanvas.querySelector('#studio-editor-bar');
     if (liveHost) {
-      state.studio.liveController = mountLiveEditor(liveHost, {
+      state.studio.liveController = mountRichEditor(liveHost, {
         raw: draft,
-        title: detail.title,
         detail,
-        renderBlockHtml: (md) => renderMarkdown(md, (target) => Boolean(resolveTarget(target))),
+        toolbarEl,
         onInput: (nextRaw) => handleLiveEditorInput(nextRaw),
         onSave: () => saveStudioDraft({ quiet: false }),
         onOpenLink: (target, linkEl) => openWikilinkTarget(target, linkEl),
-        onToggleCheckbox: async (kind, globalIndex) => {
-          const liveRaw = state.studio.liveController?.getValue();
-          const nextRaw = typeof liveRaw === 'string'
-            ? liveRaw
-            : (kind === 'task'
-              ? toggleNthTaskBox(state.draft ?? '', globalIndex)
-              : toggleNthBallotBox(state.draft ?? '', globalIndex));
-          handleLiveEditorInput(nextRaw);
-          if (kind === 'pip' && state.detail) {
-            await syncLinkedPlayerTalliesFromSource(state.detail.id, state.detail.title, nextRaw);
-          }
-          await saveStudioDraft({ quiet: true });
-        },
-        onFilterTag: (tag) => filterStudioByTag(tag),
         getNotes: () => state.graph?.nodes || [],
         getTags: () => getAllVaultTags(),
-        onActiveTextarea: (ta) => {
-          state.studio.activeTextarea = ta;
-        },
-      });
-    }
-
-    const toolbarEl = els.notesCanvas.querySelector('#studio-editor-bar');
-    if (toolbarEl) {
-      state.studio.toolbarCleanup = initRovingToolbar(toolbarEl);
-      toolbarEl.querySelectorAll('[data-edit-cmd]').forEach((button) => {
-        button.addEventListener('mousedown', (event) => {
-          event.preventDefault();
-        });
-        button.addEventListener('click', () => {
-          let ta = state.studio.activeTextarea || state.studio.liveController?.getActiveTextarea();
-          if (!ta && state.studio.liveController) {
-            state.studio.liveController.focusBlock(0);
-            ta = state.studio.activeTextarea || state.studio.liveController.getActiveTextarea();
-          }
-          if (!ta) return;
-          const cmd = button.dataset.editCmd;
-          if (cmd === 'slash') openSlashMenu(ta);
-          else runEditorCommand(ta, cmd);
-        });
       });
     }
   } else {
@@ -4548,6 +5307,19 @@ function jumpToStudioHeading(headingIdx, heading) {
     }
   }
   const liveHost = els.notesCanvas.querySelector('#studio-live-host');
+  if (liveHost) {
+    const richTargets = [...liveHost.querySelectorAll('.rich-surface h1, .rich-surface h2, .rich-surface h3, .rich-surface h4')];
+    const richMatch = (needle
+      ? richTargets.find((el) => el.textContent.trim().toLowerCase() === needle)
+      : null) || richTargets[headingIdx];
+    if (richMatch) {
+      richMatch.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      richMatch.classList.remove('is-flash');
+      void richMatch.offsetWidth;
+      richMatch.classList.add('is-flash');
+      return;
+    }
+  }
   if (liveHost) {
     const targets = liveHost.querySelectorAll(
       '.live-block-view h1, .live-block-view h2, .live-block-view h3, .live-block-view h4',
@@ -4631,7 +5403,10 @@ function renderNotesStudio() {
 }
 
 function syncStudioLiveMetricsAndOutline(nextRaw) {
-  const words = nextRaw.trim() ? nextRaw.trim().split(/\s+/).length : 0;
+  const body = String(nextRaw || '')
+    .replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)\r?\n?/, '')
+    .replace(/^\s*#\s+.+\r?\n/, '');
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
   const readMin = Math.max(1, Math.round(words / 200));
   els.notesCanvas?.querySelectorAll('[data-studio-words]').forEach((el) => {
     el.textContent = `${words} words`;
@@ -4680,60 +5455,107 @@ function onStudioEditorInput(textarea) {
   }, 850);
 }
 
+let studioSaveError = '';
+
 const flushStudioDraft = createDraftWriter(() => state.draft, async (content) => {
-  const noteId = state.detail.id;
+  const noteId = state.detail?.id;
+  if (!noteId) throw new Error('No note is open');
+  const properties = localvault.extractNoteProperties(content);
   if (state.live && !state.readOnly) {
     const result = await api.saveNote({ id: noteId, content }, state.vaultId);
     state.version = result.version;
     state.cache.delete(noteId);
     const fresh = await api.fetchNote(noteId, state.vaultId);
     state.cache.set(noteId, fresh);
-    state.detail = fresh;
     const idx = nodeIndex(noteId);
     if (idx >= 0) {
-      state.graph.nodes[idx].words = fresh.words;
-      state.graph.nodes[idx].tags = fresh.tags || [];
+      const node = state.graph.nodes[idx];
+      node.words = fresh.words;
+      node.tags = fresh.tags || [];
+      node.properties = properties;
     }
+    if (state.detail?.id === noteId) state.detail = enrichDetail(fresh);
   } else {
     await persistModifiedNoteSource(noteId, content);
     const idx = nodeIndex(noteId);
-    if (idx >= 0) state.detail = localDetail(state.graph.nodes[idx]);
+    if (idx >= 0) {
+      const node = state.graph.nodes[idx];
+      node.properties = properties;
+      if (state.detail?.id === noteId) state.detail = enrichDetail(localDetail(node));
+    }
   }
 });
 
 async function saveStudioDraft({ quiet = true } = {}) {
   clearTimeout(state.studio.autoSaveTimer);
+  if (state.studio.savingPromise) {
+    const ok = await state.studio.savingPromise;
+    if (!ok) {
+      if (!quiet) ui.toast(studioSaveError || 'Could not save note');
+      return false;
+    }
+    if (!state.studio.dirty) return true;
+    return saveStudioDraft({ quiet });
+  }
   if (!state.studio.dirty) return true;
   if (!state.detail || !isVaultWritable()) return false;
 
+  const noteId = state.detail.id;
   state.studio.saving = true;
+  state.studio.saveFailed = false;
+  studioSaveError = '';
   renderNotesStudioHeaderControls();
 
-  try {
-    await flushStudioDraft();
-  } catch (error) {
-    state.studio.saving = false;
-    state.studio.saveFailed = true;
-    renderNotesStudioHeaderControls();
-    if (!quiet) ui.toast(error.message || 'Could not save note');
-    return false;
-  }
-  if (state.studio.saving) {
-    clearTimeout(state.studio.autoSaveTimer);
-    state.studio.dirty = false;
-    state.studio.saving = false;
-    state.studio.saveFailed = false;
-    renderNotesStudioHeaderControls();
-    renderNotesStudioTabsBar();
-    renderNotesStudioFeed();
-    renderNotesStudioInspectorPane();
-    renderSidebarTallies();
-  }
-  if (!quiet) ui.toast('Saved');
-  return true;
+  const task = (async () => {
+    try {
+      let attempts = 0;
+      while (state.studio.dirty && attempts < 5) {
+        attempts += 1;
+        const written = await flushStudioDraft();
+        if (state.detail?.id !== noteId) break;
+        if (state.draft === written) state.studio.dirty = false;
+      }
+      state.studio.saving = false;
+      if (state.studio.dirty && state.detail?.id === noteId) {
+        state.studio.saveFailed = true;
+        studioSaveError = 'New edits are still waiting to save';
+        renderNotesStudioHeaderControls();
+        clearTimeout(state.studio.autoSaveTimer);
+        state.studio.autoSaveTimer = setTimeout(() => saveStudioDraft({ quiet: true }), 0);
+        return false;
+      }
+      state.studio.saveFailed = false;
+      renderNotesStudioHeaderControls();
+      renderNotesStudioTabsBar();
+      renderNotesStudioFeed();
+      renderNotesStudioInspectorPane();
+      renderSidebarTallies();
+      if (state.mode === 'bento') syncBento();
+      return true;
+    } catch (error) {
+      state.studio.saving = false;
+      state.studio.dirty = true;
+      state.studio.saveFailed = true;
+      studioSaveError = error?.message || 'Could not save note';
+      renderNotesStudioHeaderControls();
+      renderNotesStudioTabsBar();
+      return false;
+    }
+  })();
+  const promise = task.finally(() => {
+    if (state.studio.savingPromise === promise) state.studio.savingPromise = null;
+  });
+  state.studio.savingPromise = promise;
+  const ok = await promise;
+  if (!ok && !quiet) ui.toast(studioSaveError || 'Could not save note');
+  return ok;
 }
 
 function setStudioEditorMode(mode) {
+  if (isPdfDetail(state.detail)) {
+    ui.toast('PDF sources open in the PDF reader');
+    return;
+  }
   let valid = mode === 'live' || mode === 'edit' || mode === 'split' || mode === 'read' ? mode : 'live';
   if (!isVaultWritable() && valid !== 'read') {
     ui.toast('This vault is open read-only');
@@ -4785,7 +5607,7 @@ function toggleStudioZen(force) {
 }
 
 async function leaveStudioDocument() {
-  if (state.studio.dirty && !(await saveStudioDraft())) return;
+  if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
   closeMobileDrawers();
   setStudioMobileReading(false);
 }
@@ -5189,6 +6011,23 @@ async function createNoteWithTemplate({ title, folder = '', template = 'blank', 
     return;
   }
 
+  if (localvault.isDeviceGraph(state.graph)) {
+    try {
+      const created = await localvault.createLocalNote({ title, content, folder: cleanFolder });
+      await reloadVaultGraph();
+      const index = nodeIndex(created.id);
+      if (index >= 0) {
+        setMode('notes');
+        await openNote(index);
+        setStudioEditorMode('live');
+        ui.toast(`Created “${title}”`);
+      }
+    } catch (error) {
+      ui.toast(error.message || 'Could not create note');
+    }
+    return;
+  }
+
   // Static mode local note creation so demo & static users can test the full workflow too
   if (!state.live && state.graph) {
     const folderName = cleanFolder || '(root)';
@@ -5363,7 +6202,7 @@ function buildPaletteCommands() {
       id: 'cmd:view:notes',
       title: 'Switch to Notes Studio',
       subtitle: 'Full native Markdown note-taking studio with backlinks, outline & live split preview',
-      keywords: 'view notes studio write editor markdown obsidian notion astrocortex',
+      keywords: 'view notes studio write editor markdown obsidian notion',
       shortcut: '0',
       pinned: state.mode !== 'notes',
       run: () => setMode('notes'),

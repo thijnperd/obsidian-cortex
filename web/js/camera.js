@@ -18,6 +18,7 @@ export class Camera {
     this.velocityPitch = 0;
     this.idle = 10;
     this.autoRotate = true;
+    this.look = 'classic';
     this.dragging = false;
     this.eye = [0, 0, 0];
     this.view = new Float32Array(16);
@@ -60,9 +61,12 @@ export class Camera {
   reset(mode) {
     this.mode = mode;
     this.velocityYaw = this.velocityPitch = 0;
+    const galaxy = this.look === 'rho' ? [.22,.46,.03]
+      : this.look === 'quasar' ? [.35,.82,.04]
+        : [-.43,.62,.29];
     [this.yaw, this.pitch, this.roll] = mode === 'brain' ? [1.05,.23,.09]
       : mode === 'orbits' ? [.15,.53,-.22]
-      : mode === 'universe' ? [-.43,.62,.29] : [.55,.22,0];
+      : mode === 'universe' ? galaxy : [.55,.22,0];
   }
 
   update(dt) {

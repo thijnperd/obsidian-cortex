@@ -180,23 +180,18 @@ export async function about() {
   return readJson(response);
 }
 
-/**
- * The newest release on one product line; the server asks GitHub and caches
- * the answer per channel. `classic` follows 2.x, `notebook` follows 3.x+.
- */
-export async function updateInfo(channel = 'classic') {
-  const response = await fetch(`./api/update?channel=${encodeURIComponent(channel)}`, {
-    cache: 'no-store',
-  });
+/** The newest stable release; the server asks GitHub and caches the answer. */
+export async function updateInfo() {
+  const response = await fetch('./api/update', { cache: 'no-store' });
   return readJson(response);
 }
 
-/** Download, verify and run the Windows installer for that same channel. */
-export async function installUpdate(channel = 'classic') {
+/** Download, verify and run the Windows installer for the newest release. */
+export async function installUpdate() {
   const response = await fetch('./api/update', {
     method: 'POST',
     headers: WRITE_HEADERS,
-    body: JSON.stringify({ channel }),
+    body: '{}',
   });
   return readJson(response);
 }
@@ -210,6 +205,68 @@ export async function waitForChange(vault, version, signal) {
   const response = await fetch(`${withVault('./api/events', vault)}${query}`, {
     cache: 'no-store',
     signal,
+  });
+  return readJson(response);
+}
+
+/** Delete a Markdown or PDF note. PDF marks are removed by the server too. */
+export async function deleteNote(id, vault) {
+  const response = await fetch(withVault(`./api/note?id=${encodeURIComponent(id)}`, vault), {
+    method: 'DELETE',
+    headers: { 'x-cortex': 'write' },
+  });
+  return readJson(response);
+}
+
+/** Upload raw PDF bytes with headers for file name and destination folder. */
+export async function importPdf(file, folder, vault) {
+  const response = await fetch(withVault('./api/pdf', vault), {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/pdf',
+      'x-cortex': 'write',
+      'x-cortex-filename': encodeURIComponent(file?.name || 'document.pdf'),
+      'x-cortex-folder': encodeURIComponent(folder || 'Books'),
+    },
+    body: file,
+  });
+  return readJson(response);
+}
+
+/** Raw PDF bytes for the built-in pdf.js viewer. */
+export async function fetchPdf(id, vault) {
+  const response = await fetch(withVault(`./api/pdf?id=${encodeURIComponent(id)}`, vault), {
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    let detail = `Could not load PDF (${response.status})`;
+    try {
+      const body = await response.json();
+      if (body?.error) detail = body.error;
+    } catch {
+      /* non-JSON error */
+    }
+    const error = new Error(detail);
+    error.status = response.status;
+    throw error;
+  }
+  return response.arrayBuffer();
+}
+
+/** Saved marks and page count for one PDF source. */
+export async function fetchPdfMarks(id, vault) {
+  const response = await fetch(withVault(`./api/pdf/marks?id=${encodeURIComponent(id)}`, vault), {
+    cache: 'no-store',
+    headers: { accept: 'application/json' },
+  });
+  return readJson(response);
+}
+
+export async function savePdfMarks(payload, vault) {
+  const response = await fetch(withVault('./api/pdf/marks', vault), {
+    method: 'POST',
+    headers: WRITE_HEADERS,
+    body: JSON.stringify(payload),
   });
   return readJson(response);
 }

@@ -3,18 +3,21 @@
 // notes, search, links) works in the browser with no server behind it.
 
 import { extractMarkdownFromZip, isZipFile } from './zip.js';
+import { cleanPdfTitle } from './books.js';
 
 const DB_NAME = 'cortex.localvault';
 const STORE = 'vault';
 const RECORD_KEY = 'current';
 const MAX_FILES = 5000;
 const MAX_BYTES = 48 * 1024 * 1024;
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const PALETTE_SIZE = 8;
 const INBOX = 'Inbox';
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const TARGET_RADIUS = 1.0;
 
 const MARKDOWN = /\.(md|markdown|mdown|txt)$/i;
+const PDF = /\.pdf$/i;
 
 /** Caps enforced before any file is read; exported so tests assert the real values. */
 export const LIMITS = Object.freeze({ files: MAX_FILES, bytes: MAX_BYTES });
@@ -88,6 +91,7 @@ export async function updateLocalNote(id, rawContent) {
   if (!record || !Array.isArray(record.files)) return false;
   const key = String(id || '').toLowerCase();
   const slot = record.files.findIndex((file) => {
+    if (file.pdf) return false;
     const fileId = normalisePath(file.path).replace(MARKDOWN, '').toLowerCase();
     return fileId === key;
   });
@@ -111,6 +115,7 @@ export async function updateLocalNote(id, rawContent) {
     confidence: parsed.confidence,
     review_on: parsed.review_on,
     supersedes: parsed.supersedes,
+    properties: parsed.properties,
   };
   record.savedAt = Date.now();
   return writeRecord(record);
@@ -166,6 +171,38 @@ function cleanTag(tag) {
     .replace(/^#/, '')
     .toLowerCase()
     .replace(/\s+/g, '-');
+}
+
+const NAV_PROPERTY_KEYS = ['up', 'parent', 'prev', 'previous', 'next', 'down'];
+const BOOK_PROPERTY_KEYS = ['author', 'pages', 'page', 'progress', 'current_page'];
+
+/**
+ * Extract only the navigation and book fields that the graph exposes.
+ * Mirrors the Rust vault scan so device vaults behave like live vaults.
+ */
+export function extractNoteProperties(rawText) {
+  const raw = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const { frontmatter, body } = splitFrontmatter(raw);
+  const tags = [...frontmatterList(frontmatter, 'tags'), ...frontmatterList(frontmatter, 'tag'), ...inlineTags(body)]
+    .map(cleanTag)
+    .filter(Boolean);
+  const kind = (frontmatterValue(frontmatter, 'type') || frontmatterValue(frontmatter, 'kind')).toLowerCase();
+  const book = kind === 'book' || tags.includes('book');
+  const properties = {};
+  for (const key of NAV_PROPERTY_KEYS) {
+    const value = frontmatterValue(frontmatter, key);
+    if (value) properties[key] = value;
+  }
+  if (book) {
+    properties.type = 'book';
+    for (const key of BOOK_PROPERTY_KEYS) {
+      const value = frontmatterValue(frontmatter, key);
+      if (value) properties[key] = value;
+    }
+    const status = frontmatterValue(frontmatter, 'status') || frontmatterValue(frontmatter, 'state');
+    if (status) properties.status = status;
+  }
+  return properties;
 }
 
 function titleOf(body, fallback) {
@@ -320,6 +357,7 @@ function parseMarkdownEntry(rawText, path, { lastModified, size } = {}) {
     frontmatterValue(frontmatter, 'created') || frontmatterValue(frontmatter, 'date'),
     lastModified ?? Date.now(),
   );
+  const properties = extractNoteProperties(raw);
 
   return {
     id,
@@ -338,7 +376,190 @@ function parseMarkdownEntry(rawText, path, { lastModified, size } = {}) {
     confidence,
     review_on,
     supersedes,
+    properties,
   };
+}
+
+function parsePdfEntry(record) {
+  const id = normalisePath(record.path);
+  const fileName = id.split('/').pop() || 'document.pdf';
+  const title = fileName.replace(PDF, '') || 'document';
+  const created = isoDate(null, record.lastModified ?? record.savedAt ?? Date.now());
+  return {
+    id,
+    path: id,
+    title,
+    folder: folderOf(id),
+    tags: [],
+    aliases: [],
+    created,
+    createdDays: daysEpoch(created),
+    raw: '',
+    body: '',
+    size: record.size ?? record.bytes?.byteLength ?? record.bytes?.length ?? 0,
+    kind: 'pdf',
+    status: null,
+    confidence: null,
+    review_on: null,
+    supersedes: null,
+    properties: { type: 'pdf' },
+    pdf: true,
+  };
+}
+
+function safeFolderName(folder, fallback = '') {
+  const segments = String(folder ?? '')
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((part) => part.trim().replace(/[\u0000-\u001f<>:"|?*]/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter((part) => part && part !== '.' && part !== '..' && !part.startsWith('.'))
+    .slice(0, 6);
+  return segments.length ? segments.join('/') : fallback;
+}
+
+function safeNoteTitle(title) {
+  return String(title ?? '')
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+|\.+$/g, '')
+    .trim()
+    .slice(0, 120) || 'Untitled';
+}
+
+function uniqueLocalId(id, files, ext) {
+  const taken = new Set();
+  for (const file of files || []) {
+    const path = normalisePath(file.path);
+    taken.add(path.toLowerCase());
+    if (!file.pdf) taken.add(path.replace(MARKDOWN, '').toLowerCase());
+    taken.add(path.replace(PDF, '').toLowerCase());
+  }
+  let candidate = `${id}${ext}`;
+  let serial = 2;
+  while (taken.has(candidate.toLowerCase())) {
+    candidate = `${id}-${serial}${ext}`;
+    serial += 1;
+  }
+  return candidate.slice(0, -ext.length);
+}
+
+/** Create a Markdown note in the stored device vault and return its id. */
+export async function createLocalNote({ title, content, folder = '' } = {}) {
+  const record = await readRecord();
+  if (!record || !Array.isArray(record.files)) throw new Error('No local vault is open.');
+  const cleanTitle = safeNoteTitle(title);
+  const cleanFolder = safeFolderName(folder);
+  const base = cleanFolder ? `${cleanFolder}/${cleanTitle}` : cleanTitle;
+  const id = uniqueLocalId(base, record.files, '.md');
+  const raw = String(content ?? '').replace(/\r\n?/g, '\n');
+  const path = `${id}.md`;
+  const parsed = parseMarkdownEntry(raw, path, { lastModified: Date.now(), size: raw.length });
+  record.files.push({
+    path,
+    raw: parsed.raw,
+    text: parsed.body,
+    size: parsed.size,
+    title: parsed.title,
+    created: parsed.created,
+    tags: parsed.tags,
+    aliases: parsed.aliases,
+    kind: parsed.kind,
+    status: parsed.status,
+    confidence: parsed.confidence,
+    review_on: parsed.review_on,
+    supersedes: parsed.supersedes,
+    properties: parsed.properties,
+  });
+  record.savedAt = Date.now();
+  if (!(await writeRecord(record))) throw new Error('Could not save the new note on this device.');
+  return { id };
+}
+
+/** Delete a Markdown or PDF note and any marks attached to a PDF. */
+export async function deleteLocalNote(id) {
+  const record = await readRecord();
+  if (!record || !Array.isArray(record.files)) return null;
+  const key = normalisePath(String(id || '')).toLowerCase();
+  const keyNoExt = key.replace(MARKDOWN, '');
+  const slot = record.files.findIndex((file) => {
+    const path = normalisePath(file.path);
+    if (file.pdf || PDF.test(path)) return path.toLowerCase() === key;
+    return path.replace(MARKDOWN, '').toLowerCase() === keyNoExt;
+  });
+  if (slot === -1) return null;
+  const removed = normalisePath(record.files[slot].path);
+  record.files.splice(slot, 1);
+  if (record.pdfMarks && typeof record.pdfMarks === 'object') {
+    for (const markKey of Object.keys(record.pdfMarks)) {
+      if (markKey.toLowerCase() === removed.toLowerCase()) delete record.pdfMarks[markKey];
+    }
+  }
+  record.savedAt = Date.now();
+  if (!(await writeRecord(record))) throw new Error('Could not delete that note on this device.');
+  return removed;
+}
+
+/** Import a PDF into the stored device vault (bytes live in IndexedDB). */
+export async function importLocalPdf({ bytes, filename, folder = 'Books' } = {}) {
+  const record = await readRecord();
+  if (!record || !Array.isArray(record.files)) throw new Error('No local vault is open.');
+  const data = bytes instanceof Uint8Array
+    ? bytes
+    : bytes instanceof ArrayBuffer
+      ? new Uint8Array(bytes)
+      : new Uint8Array(bytes?.buffer || bytes || []);
+  if (!data.length || data.byteLength > MAX_PDF_BYTES) throw new Error('PDF is larger than 25 MB.');
+  const magic = String.fromCharCode(...data.slice(0, 5));
+  if (magic !== '%PDF-') throw new Error('That file is not a PDF.');
+  const title = cleanPdfTitle(filename || 'document.pdf');
+  const cleanFolder = safeFolderName(folder, 'Books');
+  const id = uniqueLocalId(`${cleanFolder}/${title}`, record.files, '.pdf');
+  const path = `${id}.pdf`;
+  record.files.push({
+    path,
+    pdf: true,
+    bytes: data,
+    size: data.byteLength,
+    lastModified: Date.now(),
+  });
+  record.savedAt = Date.now();
+  if (!(await writeRecord(record))) throw new Error('Could not import the PDF on this device.');
+  return { id: path, title, folder: folderOf(path) };
+}
+
+/** Read stored PDF bytes, or null when this PDF is not in the device vault. */
+export async function readLocalPdf(id) {
+  const record = await readRecord();
+  if (!record || !Array.isArray(record.files)) return null;
+  const key = normalisePath(String(id || '')).toLowerCase();
+  const file = record.files.find((entry) => entry.pdf && normalisePath(entry.path).toLowerCase() === key);
+  if (!file || !file.bytes) return null;
+  return file.bytes instanceof Uint8Array ? file.bytes : new Uint8Array(file.bytes);
+}
+
+/** Marks for one PDF, stored alongside the vault record. */
+export async function readLocalPdfMarks(id) {
+  const record = await readRecord();
+  if (!record) return { pages: null, marks: [] };
+  const key = normalisePath(String(id || '')).toLowerCase();
+  const marks = record.pdfMarks || {};
+  const hit = Object.keys(marks).find((candidate) => candidate.toLowerCase() === key);
+  const entry = hit ? marks[hit] : null;
+  return { pages: entry?.pages ?? null, marks: Array.isArray(entry?.marks) ? entry.marks : [] };
+}
+
+export async function saveLocalPdfMarks(id, marks, pages = null) {
+  const record = await readRecord();
+  if (!record) throw new Error('No local vault is open.');
+  const cleanId = normalisePath(String(id || ''));
+  if (!record.pdfMarks || typeof record.pdfMarks !== 'object') record.pdfMarks = {};
+  for (const key of Object.keys(record.pdfMarks)) {
+    if (key.toLowerCase() === cleanId.toLowerCase() && key !== cleanId) delete record.pdfMarks[key];
+  }
+  record.pdfMarks[cleanId] = { pages: pages ?? null, marks: Array.isArray(marks) ? marks : [] };
+  record.savedAt = Date.now();
+  if (!(await writeRecord(record))) throw new Error('Could not save PDF marks on this device.');
+  return true;
 }
 
 // ---------------------------------------------------------------- grouping & layout
@@ -579,7 +800,7 @@ function buildStructures(entries, resolveTarget) {
   const cards = [];
 
   entries.forEach((entry, sourceIdx) => {
-    if (!entry.kind) return;
+    if (entry.kind !== 'research' && entry.kind !== 'idea') return;
     const seen = new Set();
     const missing = new Set();
     const evidence = [];
@@ -648,13 +869,18 @@ function buildStructures(entries, resolveTarget) {
 export async function buildLocalVault(fileList, options = {}) {
   const files = [...(fileList || [])];
   const zipFiles = files.filter((file) => isZipFile(file));
-  const accepted = files.filter((file) => !isZipFile(file) && MARKDOWN.test(file?.name || '') && file.size > 0);
+  const accepted = files.filter((file) =>
+    !isZipFile(file) && (MARKDOWN.test(file?.name || '') || PDF.test(file?.name || '')) && file.size > 0,
+  );
   if (!accepted.length && !zipFiles.length) throw new Error('No Markdown notes in that selection.');
   if (accepted.length > MAX_FILES) {
     throw new Error(`That is ${accepted.length} notes; this build caps a local vault at ${MAX_FILES}.`);
   }
   const acceptedBytes = accepted.reduce((sum, file) => sum + file.size, 0);
   if (acceptedBytes > MAX_BYTES) throw new Error('That selection is larger than 48 MB.');
+  if (accepted.some((file) => PDF.test(file?.name || '') && file.size > MAX_PDF_BYTES)) {
+    throw new Error('A PDF in that selection is larger than 25 MB.');
+  }
 
   const sortedFiles = [...accepted].sort((a, b) =>
     (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name),
@@ -664,8 +890,23 @@ export async function buildLocalVault(fileList, options = {}) {
   for (const file of sortedFiles) {
     const path = normalisePath(file.webkitRelativePath || file.name);
     if (isIgnored(path)) continue;
-    const raw = await file.text();
     actualBytes += file.size;
+    if (PDF.test(file.name || '')) {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const magic = String.fromCharCode(...bytes.slice(0, 5));
+      if (magic !== '%PDF-') throw new Error(`${path} is not a PDF.`);
+      rawRecords.push({
+        path,
+        pdf: true,
+        bytes,
+        size: file.size,
+        lastModified: file.lastModified,
+        fromPicker: Boolean(file.webkitRelativePath),
+      });
+      continue;
+    }
+    const raw = await file.text();
     rawRecords.push({
       path,
       raw,
@@ -692,7 +933,9 @@ export async function buildLocalVault(fileList, options = {}) {
     : '';
   const { entries: normalised, label: strippedLabel } = stripCommonRoot(rawRecords);
   const entries = normalised.map((rec) =>
-    parseMarkdownEntry(rec.raw, rec.path, { lastModified: rec.lastModified, size: rec.size }),
+    rec.pdf
+      ? parsePdfEntry(rec)
+      : parseMarkdownEntry(rec.raw, rec.path, { lastModified: rec.lastModified, size: rec.size }),
   );
 
   const label =
@@ -702,22 +945,35 @@ export async function buildLocalVault(fileList, options = {}) {
     || entries.find((entry) => entry.path.includes('/'))?.path.split('/')[0]
     || 'On this device';
 
-  const stored = entries.map((entry) => ({
-    path: entry.path,
-    raw: entry.raw,
-    text: entry.body,
-    size: entry.size,
-    title: entry.title,
-    created: entry.created,
-    tags: entry.tags,
-    aliases: entry.aliases,
-    kind: entry.kind,
-    status: entry.status,
-    confidence: entry.confidence,
-    review_on: entry.review_on,
-    supersedes: entry.supersedes,
-  }));
-  const persisted = await writeRecord({ title: label, savedAt: Date.now(), files: stored });
+  const stored = normalised.map((rec, index) => {
+    const entry = entries[index];
+    if (rec.pdf) {
+      return {
+        path: entry.path,
+        pdf: true,
+        bytes: rec.bytes,
+        size: entry.size,
+        lastModified: rec.lastModified,
+      };
+    }
+    return {
+      path: entry.path,
+      raw: entry.raw,
+      text: entry.body,
+      size: entry.size,
+      title: entry.title,
+      created: entry.created,
+      tags: entry.tags,
+      aliases: entry.aliases,
+      kind: entry.kind,
+      status: entry.status,
+      confidence: entry.confidence,
+      review_on: entry.review_on,
+      supersedes: entry.supersedes,
+      properties: entry.properties || {},
+    };
+  });
+  const persisted = await writeRecord({ title: label, savedAt: Date.now(), files: stored, pdfMarks: {} });
   return graphFrom(entries, label, persisted);
 }
 
@@ -730,6 +986,10 @@ function graphFrom(entries, label, persisted) {
     // [[2026-01-01]] is how people link a note in a dated subfolder.
     const stem = entry.id.split('/').pop().toLowerCase();
     if (!index.has(stem)) index.set(stem, position);
+    if (entry.pdf) {
+      const bare = stem.replace(PDF, '');
+      if (!index.has(bare)) index.set(bare, position);
+    }
     const key = entry.title.toLowerCase();
     if (!byTitle.has(key)) byTitle.set(key, position);
     for (const alias of entry.aliases || []) {
@@ -741,7 +1001,10 @@ function graphFrom(entries, label, persisted) {
   const resolveTarget = (rawTarget) => {
     const clean = normalisePath(rawTarget).replace(MARKDOWN, '').split(/[#\^]/)[0].trim().toLowerCase();
     if (!clean) return undefined;
-    const hit = byTitle.get(clean) ?? index.get(clean) ?? index.get(clean.split('/').pop());
+    const bare = clean.replace(PDF, '');
+    const hit = byTitle.get(clean) ?? byTitle.get(bare)
+      ?? index.get(clean) ?? index.get(bare)
+      ?? index.get(clean.split('/').pop()) ?? index.get(bare.split('/').pop());
     return hit;
   };
 
@@ -785,7 +1048,7 @@ function graphFrom(entries, label, persisted) {
     folder: entry.folder,
     tags: entry.tags,
     created: entry.created,
-    words: entry.body.split(/\s+/).filter(Boolean).length,
+    words: entry.pdf ? 0 : entry.body.split(/\s+/).filter(Boolean).length,
     degree: degree[position],
     pagerank: Number((pr[position] / maxRank).toFixed(3)),
     community: folderIndex.get(entry.folder) ?? 0,
@@ -793,10 +1056,12 @@ function graphFrom(entries, label, persisted) {
     x: 0,
     y: 0,
     z: 0,
-    excerpt: excerptOf(entry.body),
+    excerpt: entry.pdf ? 'PDF source' : excerptOf(entry.body),
     links: [...resolvedOutIds[position]],
     raw: entry.raw,
     body: entry.body,
+    properties: entry.properties || {},
+    ...(entry.pdf ? { kind: 'pdf' } : {}),
   }));
   place(nodes, folders, edges, entries);
 
@@ -832,10 +1097,12 @@ export async function loadLocalGraph() {
   const record = await readRecord();
   if (!record || !Array.isArray(record.files) || !record.files.length) return null;
   const entries = record.files.map((file) =>
-    parseMarkdownEntry(file.raw ?? file.text ?? '', normalisePath(file.path), {
-      size: file.size,
-      lastModified: record.savedAt,
-    }),
+    file.pdf
+      ? parsePdfEntry(file)
+      : parseMarkdownEntry(file.raw ?? file.text ?? '', normalisePath(file.path), {
+        size: file.size,
+        lastModified: record.savedAt,
+      }),
   );
   return graphFrom(entries, record.title || 'On this device', true);
 }

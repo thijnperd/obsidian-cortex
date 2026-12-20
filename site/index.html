@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
-  <script src="./theme.js"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <script src="./theme.js?v=3.0.1"></script>
   <meta name="description" content="Cortex turns a folder of Markdown into a deterministic 3D brain you can see, compares your sources into decision trails, and exposes an agent-safe MCP server." />
   <link rel="canonical" href="https://thijnperd.github.io/obsidian-cortex/" />
   <meta property="og:type" content="website" />
@@ -19,7 +20,7 @@
   <meta name="twitter:description" content="Local-first Markdown studio in Rust + WebGL: deterministic brain and atlas maps, source-comparing decision trails, and deny-by-default MCP access." />
   <meta name="twitter:image" content="https://thijnperd.github.io/obsidian-cortex/social-preview.jpg" />
   <title>Cortex — Your notes, as a brain.</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3.0.1" />
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -34,6 +35,12 @@
     <symbol id="i-brand-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" /></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><path d="M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z" /><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" /></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10" /></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1l5.1 1.9l-5.1 1.9l-1.9 5.1l-1.9 -5.1l-5.1 -1.9l5.1 -1.9z" /><path d="M18 17l.7 1.8l1.8 .7l-1.8 .7l-.7 1.8l-.7 -1.8l-1.8 -.7l1.8 -.7z" /></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l-8 4l8 4l8 -4z" /><path d="M4 12l8 4l8 -4" /><path d="M4 16l8 4l8 -4" /></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3" /><path d="M9 12l2 2l4 -4" /></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z" /><path d="M9 13h6" /><path d="M9 17h4" /></symbol>
+    <symbol id="i-orbit" viewBox="0 0 24 24"><path d="M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M12 4c5.5 0 9 2.5 9 5.5c0 3 -3.5 5.5 -9 5.5c-5.5 0 -9 -2.5 -9 -5.5c0 -3 3.5 -5.5 9 -5.5" transform="rotate(35 12 12)" /></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M5 7l5 5l-5 5" /><path d="M12 19l7 0" /></symbol>
   </svg>
 
   <header class="site-header">
@@ -45,7 +52,7 @@
       </a>
 
       <nav class="site-nav" aria-label="Primary">
-        <a href="#views">Six views</a>
+        <a href="#views">Eight views</a>
         <a href="#decisions">Decisions</a>
         <a href="#mcp">Agent-safe MCP</a>
         <a href="#local-first">Local-first</a>
@@ -57,7 +64,7 @@
           <svg class="icon theme-icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
           <svg class="icon theme-icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
         </button>
-        <a class="icon-btn" href="https://github.com/thijnperd/obsidian-cortex" target="_blank" rel="noopener" title="GitHub repository" aria-label="GitHub repository">
+        <a class="icon-btn github-btn" href="https://github.com/thijnperd/obsidian-cortex" target="_blank" rel="noopener" title="GitHub repository" aria-label="GitHub repository">
           <svg class="icon" aria-hidden="true"><use href="#i-brand-github"></use></svg>
         </a>
         <a class="btn btn-primary btn-sm" href="./demo/?view=brain">Open live demo</a>
@@ -66,70 +73,121 @@
   </header>
 
   <main>
-    <section class="hero">
-      <div class="container hero-inner">
-        <p class="hero-kicker">Cortex 3.0.1 · Local-First Knowledge Studio · MIT Open Source</p>
-        <h1 class="hero-title">Your notes, as a brain.</h1>
-        <p class="hero-sub">
-          Cortex reads a folder of Markdown and draws it as a cortical surface — folders as regions, notes as stars, wikilinks as fibre tracts — and keeps the reasoning trail behind every decision.
-        </p>
+    <section class="hero" id="top">
+      <div class="hero-stage" aria-hidden="true">
+        <div class="hero-fallback"></div>
+        <canvas id="hero-fallback-shader" class="hero-shader hero-shader-fallback" aria-hidden="true"></canvas>
+        <canvas id="hero-shader" class="hero-shader" aria-hidden="true"></canvas>
+        <div class="hero-veil"></div>
+      </div>
 
-        <div class="hero-actions">
-          <a class="btn btn-primary btn-lg" href="./demo/?view=brain">
-            <span>Open live demo</span>
-            <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
-          </a>
-          <a class="btn btn-lg" id="hero-download" href="#download">
-            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
-            <span id="hero-download-label">Download v3.0.1</span>
-          </a>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker"><span class="pulse-dot" aria-hidden="true"></span>Cortex 3.0.1 · Local-First Knowledge Studio · MIT Open Source</p>
+          <h1 class="hero-title">Your notes,<br /><span>as a brain.</span></h1>
+          <p class="hero-sub">
+            Cortex reads a folder of Markdown and draws it as a living map — folders as regions, notes as stars, wikilinks as fibre tracts — and keeps the reasoning trail behind every decision.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="./demo/?view=brain">
+              <span>Open live demo</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+            </a>
+            <a class="btn btn-ghost btn-lg" id="hero-download" href="#download">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+              <span id="hero-download-label">Download v3.0.1</span>
+            </a>
+          </div>
+
+          <p class="hero-meta">
+            <span>332-note live demo, no install</span>
+            <span>Windows · macOS · Linux</span>
+            <span>No account, no cloud, no database</span>
+          </p>
         </div>
 
-        <p class="hero-meta">
-          <span>332-note live demo, no install</span>
-          <span>Windows · macOS · Linux</span>
-          <span>No account, no cloud, no database</span>
-        </p>
-
-        <figure class="hero-frame">
-          <div class="frame-chrome" aria-hidden="true">
-            <span class="frame-dots"><i></i><i></i><i></i></span>
-            <span class="frame-title">Cortex Demo — Brain view · 328 notes · 557 links</span>
-            <a class="frame-live" href="./demo/?view=brain">Launch interactive ↗</a>
+        <div class="hero-visual">
+          <figure class="hero-frame">
+            <div class="frame-chrome" aria-hidden="true">
+              <span class="frame-dots"><i></i><i></i><i></i></span>
+              <span class="frame-title">Cortex Demo — Brain view · 328 notes · 557 links</span>
+              <a class="frame-live" href="./demo/?view=brain">Launch interactive ↗</a>
+            </div>
+            <a class="frame-link" href="./demo/?view=brain">
+              <img src="./screenshots/02-brain.jpg" width="1440" height="900" alt="Cortex Brain view showing 328 notes mapped onto a translucent cortical surface with fibre-tract links" fetchpriority="high" />
+              <span class="frame-sheen" aria-hidden="true"></span>
+            </a>
+            <figcaption class="frame-caption">
+              <span class="frame-caption-kicker">Live map</span>
+              <span>One vault scan, rendered as a cortical surface. Click a region to fly in.</span>
+            </figcaption>
+          </figure>
+          <div class="hero-chip hero-chip-a" aria-hidden="true">
+            <span class="chip-dot"></span>
+            <span><strong>8</strong> lenses, one graph</span>
           </div>
-          <a class="frame-link" href="./demo/?view=brain">
-            <img src="./screenshots/02-brain.jpg" width="1440" height="900" alt="Cortex v2 Brain view showing 328 notes mapped onto a translucent cortical surface with fibre-tract links and the v2 studio shell" fetchpriority="high" />
-          </a>
-        </figure>
+          <div class="hero-chip hero-chip-b" aria-hidden="true">
+            <span class="chip-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
+            <span><strong>Local-first</strong> by design</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="container hero-stats" aria-label="At a glance">
+        <div class="hero-stat">
+          <span class="stat-value">08</span>
+          <span class="stat-label">views and looks from one scan</span>
+        </div>
+        <div class="hero-stat">
+          <span class="stat-value">1</span>
+          <span class="stat-label">self-contained binary</span>
+        </div>
+        <div class="hero-stat">
+          <span class="stat-value">0</span>
+          <span class="stat-label">accounts or cloud</span>
+        </div>
+        <div class="hero-stat">
+          <span class="stat-value">100%</span>
+          <span class="stat-label">plain Markdown in your folder</span>
+        </div>
       </div>
     </section>
 
     <section class="section" id="views" aria-labelledby="views-heading">
       <div class="container">
-        <header class="section-head">
-          <p class="section-kicker">One vault scan, six lenses</p>
+        <header class="section-head section-head-center">
+          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>One vault scan, every lens</p>
           <h2 class="section-title" id="views-heading">Switch the lens, keep the map.</h2>
           <p class="section-sub">
-            The layout is deterministic, so a folder stays where you learned it. Switch between Brain, Graph, Timeline, Atlas, Bento, and Decisions in a keystroke — or run anything from the unified Command Palette.
+            The layout is deterministic, so a folder stays where you learned it. Move between Brain, Graph, Rho Network, Timeline, Atlas, Bento, Decisions, and the Notes studio in a keystroke — or run anything from the unified Command Palette.
           </p>
         </header>
 
         <div class="showcase">
-          <div class="showcase-tabs" role="tablist" aria-label="Cortex views">
-            <button class="showcase-tab" type="button" role="tab" id="tab-brain" data-view-tab="brain" aria-selected="true" tabindex="0">Brain</button>
-            <button class="showcase-tab" type="button" role="tab" id="tab-universe" data-view-tab="universe" aria-selected="false" tabindex="-1">Graph</button>
-            <button class="showcase-tab" type="button" role="tab" id="tab-replay" data-view-tab="replay" aria-selected="false" tabindex="-1">Timeline</button>
-            <button class="showcase-tab" type="button" role="tab" id="tab-atlas" data-view-tab="atlas" aria-selected="false" tabindex="-1">Atlas</button>
-            <button class="showcase-tab" type="button" role="tab" id="tab-bento" data-view-tab="bento" aria-selected="false" tabindex="-1">Bento</button>
-            <button class="showcase-tab" type="button" role="tab" id="tab-decisions" data-view-tab="decisions" aria-selected="false" tabindex="-1">Decisions</button>
+          <div class="showcase-bar">
+            <div class="showcase-tabs" role="tablist" aria-label="Cortex views">
+              <button class="showcase-tab" type="button" role="tab" id="tab-brain" data-view-tab="brain" aria-selected="true" tabindex="0">Brain</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-universe" data-view-tab="universe" aria-selected="false" tabindex="-1">Graph</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-rho" data-view-tab="rho" aria-selected="false" tabindex="-1">Rho Network</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-replay" data-view-tab="replay" aria-selected="false" tabindex="-1">Timeline</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-atlas" data-view-tab="atlas" aria-selected="false" tabindex="-1">Atlas</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-bento" data-view-tab="bento" aria-selected="false" tabindex="-1">Bento</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-decisions" data-view-tab="decisions" aria-selected="false" tabindex="-1">Decisions</button>
+              <button class="showcase-tab" type="button" role="tab" id="tab-notes" data-view-tab="notes" aria-selected="false" tabindex="-1">Notes studio</button>
+            </div>
+            <span class="showcase-hint" aria-hidden="true">← → to switch</span>
           </div>
 
           <div class="showcase-stage">
             <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-brain" data-view-panel="brain">
               <div class="showcase-card">
-                <img src="./screenshots/02-brain.jpg" width="1440" height="900" alt="Cortex v2 Brain view: cortical surface with folder clusters and fibre tracts" />
+                <div class="showcase-media">
+                  <img src="./screenshots/02-brain.jpg" width="1440" height="900" alt="Cortex Brain view: cortical surface with folder clusters and fibre tracts" />
+                </div>
                 <div class="showcase-caption">
-                  <div>
+                  <div class="caption-copy">
+                    <span class="caption-index">01 / 08</span>
                     <h3>Brain — folded cortical memory palace</h3>
                     <p>Folders become regions on a translucent cortical surface and wikilinks become fibre tracts you can orbit and click straight into.</p>
                   </div>
@@ -140,9 +198,12 @@
 
             <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-universe" data-view-panel="universe" hidden="until-found">
               <div class="showcase-card">
-                <img src="./screenshots/01-graph.jpg" width="1440" height="900" loading="lazy" alt="Cortex v2 Graph view: folder galaxies with local clusters and journal orbit" />
+                <div class="showcase-media">
+                  <img src="./screenshots/01-graph.jpg" width="1440" height="900" loading="lazy" alt="Cortex Graph view: folder galaxies with local clusters and journal orbit" />
+                </div>
                 <div class="showcase-caption">
-                  <div>
+                  <div class="caption-copy">
+                    <span class="caption-index">02 / 08</span>
                     <h3>Graph — folder galaxies unwrapped</h3>
                     <p>Spot orphan notes, cross-project bridges, and local two-hop neighbourhoods without losing the global vault context.</p>
                   </div>
@@ -151,11 +212,30 @@
               </div>
             </div>
 
+            <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-rho" data-view-panel="rho" hidden="until-found">
+              <div class="showcase-card">
+                <div class="showcase-media">
+                  <img src="./screenshots/08-rho-network.jpg" width="1440" height="900" loading="lazy" alt="Cortex Rho Network look: black-and-white orbital rings around a wireframe graticule globe" />
+                </div>
+                <div class="showcase-caption">
+                  <div class="caption-copy">
+                    <span class="caption-index">03 / 08</span>
+                    <h3>Rho Network — a monochrome observatory</h3>
+                    <p>A black-and-white Galaxy look with a wireframe graticule globe at the core, silver particle rings, monochrome stars and a scan-grid backdrop.</p>
+                  </div>
+                  <a class="btn btn-primary" href="./demo/?view=universe">Try Graph live →</a>
+                </div>
+              </div>
+            </div>
+
             <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-replay" data-view-panel="replay" hidden="until-found">
               <div class="showcase-card">
-                <img src="./screenshots/03-timeline.jpg" width="1440" height="900" loading="lazy" alt="Cortex v2 Timeline view: scrubbing note history over time" />
+                <div class="showcase-media">
+                  <img src="./screenshots/03-timeline.jpg" width="1440" height="900" loading="lazy" alt="Cortex Timeline view: scrubbing note history over time" />
+                </div>
                 <div class="showcase-caption">
-                  <div>
+                  <div class="caption-copy">
+                    <span class="caption-index">04 / 08</span>
                     <h3>Timeline — replay how your thinking grew</h3>
                     <p>Scrub or play your vault in creation order to answer “what was I thinking then?” without digging through nested directories.</p>
                   </div>
@@ -166,11 +246,14 @@
 
             <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-atlas" data-view-panel="atlas" hidden="until-found">
               <div class="showcase-card">
-                <img src="./screenshots/04-atlas.jpg" width="1440" height="900" loading="lazy" alt="Cortex v2 Atlas view: cartographic parchment map with folders as countries and links as roads" />
+                <div class="showcase-media">
+                  <img src="./screenshots/04-atlas.jpg" width="1440" height="900" loading="lazy" alt="Cortex Atlas view: cartographic map with folders as countries and links as roads" />
+                </div>
                 <div class="showcase-caption">
-                  <div>
+                  <div class="caption-copy">
+                    <span class="caption-index">05 / 08</span>
                     <h3>Atlas — folders as countries, links as roads</h3>
-                    <p>A deterministic cartographic parchment map sized by note count, turning dense journals into stippled terrain instead of label walls.</p>
+                    <p>A deterministic cartographic map sized by note count, turning dense journals into stippled terrain instead of label walls.</p>
                   </div>
                   <a class="btn btn-primary" href="./demo/?view=atlas">Try Atlas live →</a>
                 </div>
@@ -179,9 +262,12 @@
 
             <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-bento" data-view-panel="bento" hidden="until-found">
               <div class="showcase-card">
-                <img src="./screenshots/06-bento.jpg" width="1440" height="900" loading="lazy" alt="Cortex v2 Bento view: every folder sized proportionally as a box with its strongest notes" />
+                <div class="showcase-media">
+                  <img src="./screenshots/06-bento.jpg" width="1440" height="900" loading="lazy" alt="Cortex Bento view: every folder sized proportionally as a box with its strongest notes" />
+                </div>
                 <div class="showcase-caption">
-                  <div>
+                  <div class="caption-copy">
+                    <span class="caption-index">06 / 08</span>
                     <h3>Bento — every folder at a glance</h3>
                     <p>Each folder becomes a box sized by its share of the vault, surfacing its highest-signal notes with zero WebGL overhead.</p>
                   </div>
@@ -192,13 +278,32 @@
 
             <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-decisions" data-view-panel="decisions" hidden="until-found">
               <div class="showcase-card">
-                <img src="./screenshots/05-decisions.jpg" width="1440" height="900" loading="lazy" alt="Cortex v2 Decisions view: research briefs and idea refinements grouped by status with confidence meters" />
+                <div class="showcase-media">
+                  <img src="./screenshots/05-decisions.jpg" width="1440" height="900" loading="lazy" alt="Cortex Decisions view: research briefs and idea refinements grouped by status with confidence meters" />
+                </div>
                 <div class="showcase-caption">
-                  <div>
+                  <div class="caption-copy">
+                    <span class="caption-index">07 / 08</span>
                     <h3>Decisions — what you concluded, and on what</h3>
                     <p>Research briefs and idea refinements grouped by frontmatter status, complete with confidence meters, review dates, and clickable sources.</p>
                   </div>
                   <a class="btn btn-primary" href="./demo/?view=decisions">Try Decisions live →</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="showcase-panel" role="tabpanel" aria-labelledby="tab-notes" data-view-panel="notes" hidden="until-found">
+              <div class="showcase-card">
+                <div class="showcase-media">
+                  <img src="./screenshots/07-notes-studio.jpg" width="1440" height="900" loading="lazy" alt="Cortex Notes studio: live Markdown editor with title, properties, formatting toolbar and wikilinks" />
+                </div>
+                <div class="showcase-caption">
+                  <div class="caption-copy">
+                    <span class="caption-index">08 / 08</span>
+                    <h3>Notes studio — Notion &amp; Obsidian inspired writing</h3>
+                    <p>A live title, selection bubble, slash commands, properties and <code>[[wikilinks]]</code> stay backed by plain Markdown, with a folder tree and connections pane in reach.</p>
+                  </div>
+                  <a class="btn btn-primary" href="./demo/?view=notes">Open Notes live →</a>
                 </div>
               </div>
             </div>
@@ -207,11 +312,41 @@
       </div>
     </section>
 
+    <section class="section section-flow" id="how" aria-labelledby="how-heading">
+      <div class="container">
+        <header class="section-head">
+          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>How Cortex thinks</p>
+          <h2 class="section-title" id="how-heading">From a folder of files to a map you remember.</h2>
+        </header>
+
+        <div class="flow-grid">
+          <article class="flow-card">
+            <span class="flow-step">01</span>
+            <span class="flow-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg></span>
+            <h3>Read in place</h3>
+            <p>Point Cortex at any Markdown folder. Obsidian and Logseq vaults open as they are — links, aliases, tags and frontmatter stay untouched.</p>
+          </article>
+          <article class="flow-card">
+            <span class="flow-step">02</span>
+            <span class="flow-icon"><svg class="icon" aria-hidden="true"><use href="#i-orbit"></use></svg></span>
+            <h3>Fold into a map</h3>
+            <p>Folders become regions, notes become stars, and links become fibre tracts. The layout is deterministic, so memory has somewhere to attach.</p>
+          </article>
+          <article class="flow-card">
+            <span class="flow-step">03</span>
+            <span class="flow-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+            <h3>Keep the reasoning</h3>
+            <p>Collect sources into a brief. Cortex pulls line-cited claims, confidence and review dates into plain frontmatter you can read anywhere.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section class="section section-alt" id="decisions" aria-labelledby="decisions-heading">
       <div class="container">
         <div class="split-grid">
           <div class="split-copy">
-            <p class="section-kicker">The “why” layer</p>
+            <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>The “why” layer</p>
             <h2 class="section-title" id="decisions-heading">Most tools help you collect. Cortex compares your sources and keeps the reasoning.</h2>
             <p class="section-sub">
               Select two or more notes to build a <strong>Research brief</strong> or <strong>Refine idea</strong> note in plain Markdown. Cortex extracts line-cited claims, shared tags and references, unlinked overlaps, flagged caveats, and open questions — then tracks confidence, review dates, and superseded choices directly from your frontmatter.
@@ -219,6 +354,7 @@
 
             <div class="code-card">
               <div class="code-card-head">
+                <span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                 <span id="frontmatter-caption">Synthesis/ship-the-why-layer.md</span>
                 <button class="copy-btn" type="button" data-copy-target="frontmatter-code" aria-label="Copy frontmatter example">
                   <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
@@ -242,32 +378,43 @@ supersedes: "[[Earlier decision]]"
           </div>
 
           <figure class="split-media">
-            <img src="./screenshots/decision-trail.jpg" width="1440" height="900" loading="lazy" alt="Cortex Decisions view with open Studio Reader panel showing a Decision trail card, confidence bar, and tabbed connections" />
+            <div class="media-frame">
+              <img src="./screenshots/decision-trail.jpg" width="1440" height="900" loading="lazy" alt="Cortex Decisions view with open Studio Reader panel showing a Decision trail card, confidence bar, and tabbed connections" />
+            </div>
             <figcaption>Press <code>y</code> inside any brief or idea note to jump straight to its reasoning trail.</figcaption>
           </figure>
         </div>
       </div>
     </section>
 
-    <section class="section section-divided" id="mcp" aria-labelledby="mcp-heading">
+    <section class="section" id="mcp" aria-labelledby="mcp-heading">
       <div class="container">
-        <div class="split-grid">
+        <div class="split-grid split-grid-reverse">
           <div class="split-copy">
-            <p class="section-kicker">Agent-safe MCP</p>
+            <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>Agent-safe MCP</p>
             <h2 class="section-title" id="mcp-heading">Let AI clients work in your vault without trusting them blindly.</h2>
             <p class="section-sub">
               No built-in LLM or API key is required. When you want Claude Desktop, Cursor, or Zed to read or update notes, <code>cortex mcp</code> enforces strict guardrails over stdio:
             </p>
-            <ul class="feature-list">
+
+            <ul class="feature-list feature-list-check">
               <li><strong>Deny-by-default access</strong> via a per-vault switch (<code>cortex agents ~/Notes --off</code> stops connected clients on the next call).</li>
               <li><strong>Read-hash preconditions</strong> require an exact <code>expect</code> hash from <code>cortex_read_note</code> so edits never clobber concurrent changes.</li>
               <li><strong>Zero delete tool &amp; strict path checks</strong> refuse traversal, symlinks, and <code>.obsidian/</code> writes; every mutation appends to <code>agent-writes.jsonl</code>.</li>
             </ul>
+
+            <div class="guardrail-row" aria-label="MCP guardrails">
+              <span class="guardrail">Deny by default</span>
+              <span class="guardrail">Hash preconditions</span>
+              <span class="guardrail">No delete tool</span>
+              <span class="guardrail">Append-only journal</span>
+            </div>
           </div>
 
-          <div class="code-card">
+          <div class="code-card code-card-terminal">
             <div class="code-card-head">
-              <span id="mcp-code-caption">Configure Claude Desktop &amp; Cursor in one command</span>
+              <span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span id="mcp-code-caption"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg> Configure Claude Desktop &amp; Cursor in one command</span>
               <button class="copy-btn" type="button" data-copy-target="mcp-code" aria-label="Copy MCP setup command">
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
                 <span>Copy</span>
@@ -281,10 +428,10 @@ cortex agents ~/Notes --off</code></pre>
       </div>
     </section>
 
-    <section class="section" id="local-first" aria-labelledby="local-heading">
+    <section class="section section-alt" id="local-first" aria-labelledby="local-heading">
       <div class="container">
         <header class="section-head">
-          <p class="section-kicker">Built to outlive any app</p>
+          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>Built to outlive any app</p>
           <h2 class="section-title" id="local-heading">Your folder. Plain Markdown. Zero lock-in.</h2>
           <p class="section-sub">
             One self-contained Rust binary with a native window on Windows and macOS, Dark &amp; Warm Light studio themes, and an optional MCP server when you want an AI client to work inside your guardrails.
@@ -293,18 +440,22 @@ cortex agents ~/Notes --off</code></pre>
 
         <div class="pillar-grid">
           <article class="pillar">
+            <span class="pillar-icon"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg></span>
             <h3>Native &amp; fast</h3>
             <p>WebView2 on Windows, WKWebView on macOS, loopback server on Linux. Incremental file watching updates your graph in ~400 ms.</p>
           </article>
           <article class="pillar">
+            <span class="pillar-icon"><svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg></span>
             <h3>Precision Editorial Studio</h3>
-            <p>v2 introduces Dark, Warm Light &amp; System themes, collapsible drag-resizable panels, Focus reading mode, and a unified <code>Ctrl K</code> command palette.</p>
+            <p>A rich Markdown editor with wikilinks and PDF sources, a book shelf with reading progress, Dark and Warm Light themes, Focus reading mode, and a unified <code>Ctrl K</code> command palette.</p>
           </article>
           <article class="pillar">
+            <span class="pillar-icon"><svg class="icon" aria-hidden="true"><use href="#i-orbit"></use></svg></span>
             <h3>Obsidian &amp; Logseq ready</h3>
             <p>Open your existing vault in place. Wikilinks, aliases, anchors, tags, and YAML frontmatter work untouched — deleting the app leaves your notes spotless.</p>
           </article>
           <article class="pillar">
+            <span class="pillar-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span>
             <h3>Offline-ready &amp; transparent</h3>
             <p>Zero telemetry and no built-in model. The optional GitHub release check can be toggled off in Vault settings → About or disabled globally with <code>--offline</code>.</p>
           </article>
@@ -312,10 +463,10 @@ cortex agents ~/Notes --off</code></pre>
       </div>
     </section>
 
-    <section class="section section-alt" id="download" aria-labelledby="download-heading">
+    <section class="section" id="download" aria-labelledby="download-heading">
       <div class="container">
-        <header class="section-head">
-          <p class="section-kicker">Install Cortex 3.0.1</p>
+        <header class="section-head section-head-center">
+          <p class="section-kicker"><span class="kicker-line" aria-hidden="true"></span>Install Cortex 3.0.1</p>
           <h2 class="section-title" id="download-heading">Open your vault in thirty seconds.</h2>
           <p class="section-sub">
             Published SHA-256 checksums (<code>SHA256SUMS.txt</code>) ship with every GitHub Release. Prefer to test first? Launch the 332-note live demo in your browser.
@@ -325,6 +476,7 @@ cortex agents ~/Notes --off</code></pre>
         <div class="download-grid">
           <article class="download-card" data-platform="windows">
             <div class="download-top">
+              <span class="os-mark">WIN</span>
               <h3>Windows</h3>
               <span class="download-arch">x86-64</span>
             </div>
@@ -337,6 +489,7 @@ cortex agents ~/Notes --off</code></pre>
 
           <article class="download-card" data-platform="macos">
             <div class="download-top">
+              <span class="os-mark">MAC</span>
               <h3>macOS</h3>
               <span class="download-arch">Apple Silicon</span>
             </div>
@@ -348,6 +501,7 @@ cortex agents ~/Notes --off</code></pre>
 
           <article class="download-card" data-platform="linux">
             <div class="download-top">
+              <span class="os-mark">LNX</span>
               <h3>Linux</h3>
               <span class="download-arch">x86-64</span>
             </div>
@@ -360,6 +514,7 @@ cortex agents ~/Notes --off</code></pre>
 
         <div class="code-card source-card">
           <div class="code-card-head">
+            <span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             <span id="source-code-caption">Or build &amp; run from source (Rust 1.85+)</span>
             <button class="copy-btn" type="button" data-copy-target="source-code" aria-label="Copy source build commands">
               <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
@@ -391,6 +546,6 @@ cargo run -p cortex -- serve demo --open</code></pre>
     </div>
   </footer>
 
-  <script type="module" src="./main.js"></script>
+  <script type="module" src="./main.js?v=3.0.1"></script>
 </body>
 </html>

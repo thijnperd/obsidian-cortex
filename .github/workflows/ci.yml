@@ -1,6 +1,6 @@
 # Branch policy (docs/branch-policy.md): this workflow runs on main only.
-# The AI Notebook branch has its own check-only workflow and must never deploy
-# Pages or a release; main owns the public site and the rolling download.
+# main is Cortex classic and owns the public site and rolling download; the
+# separate ai-notebook branch never deploys Pages or a release.
 name: ci
 
 on:
@@ -43,28 +43,6 @@ jobs:
         run: node tools/check-repo.mjs
       - name: Test (Web JS)
         run: node --test tests/*.test.mjs
-
-  desktop:
-    name: astrocortex (typecheck · vitest · build)
-    runs-on: ubuntu-latest
-    env:
-      # Typecheck, tests and the build never launch Electron, so CI skips the
-      # ~100 MB browser download that `npm ci` would otherwise perform.
-      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install
-        run: npm ci
-      - name: Typecheck (renderer + main)
-        run: npm run typecheck
-      - name: Test (Vitest)
-        run: npm test
-      - name: Build (renderer + electron bundles)
-        run: npm run build
 
   smoke:
     name: web smoke (playwright)
@@ -120,12 +98,10 @@ jobs:
           retention-days: 14
 
   pages:
-    name: demo → github pages (classic + notebook)
+    name: demo → github pages (classic)
     needs: [check, smoke]
-    # Branch policy (docs/branch-policy.md): main owns the Pages site, but it
-    # publishes BOTH lines in one artifact — / is Cortex 2.x, /notebook/ is the
-    # AI Notebook. A push to either branch therefore cannot delete the other
-    # demo; the next deploy rebuilds both from their branch tips.
+    # Branch policy (docs/branch-policy.md): main owns the Pages site and
+    # publishes Cortex classic at the site root plus its interactive demo.
     if: >-
       github.ref == 'refs/heads/main'
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -144,16 +120,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: classic
-      - uses: actions/checkout@v4
-        with:
-          ref: obsidian-cortex-ai-notebook
-          path: notebook
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             classic -> target
-            notebook -> target
       - name: Seed classic demo
         run: cargo run --release -p cortex --locked --manifest-path classic/Cargo.toml -- seed-demo classic-demo
       - name: Assemble landing site and classic demo
@@ -165,10 +136,6 @@ jobs:
           cp classic/docs/screenshots/medium/*.jpg dist/screenshots/
           cp classic/docs/screenshots/v1-decision-trail.jpg dist/screenshots/decision-trail.jpg
           cargo run --release -p cortex --locked --manifest-path classic/Cargo.toml -- export classic-demo --out dist/demo --title "Cortex Demo"
-      - name: Seed and export notebook demo
-        run: |
-          cargo run --release -p cortex --locked --manifest-path notebook/Cargo.toml -- seed-demo notebook-demo
-          cargo run --release -p cortex --locked --manifest-path notebook/Cargo.toml -- export notebook-demo --out dist/notebook --title "AI Notebook Demo"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

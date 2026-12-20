@@ -46,6 +46,19 @@ async function loadPlaywright() {
   }
 }
 
+const MAP_VIEW_MODES = new Set(['universe', 'brain', 'orbits', 'replay', 'atlas']);
+
+async function clickView(page, mode) {
+  if (MAP_VIEW_MODES.has(mode)) {
+    const visible = await page.locator(`.view[data-mode="${mode}"]:visible`).count();
+    if (visible === 0) {
+      await page.locator('#explore-button').click();
+      await page.waitForFunction(() => document.getElementById('map-tools')?.hidden === false);
+    }
+  }
+  await page.locator(`.view[data-mode="${mode}"]:visible`).first().click();
+}
+
 function getFreePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
@@ -602,8 +615,7 @@ async function main() {
       { mode: 'decisions', check: () => document.querySelectorAll('#decisions-board .decision-card').length > 0 },
     ];
     for (const view of views) {
-      const btn = page.locator(`.view[data-mode="${view.mode}"]`);
-      await btn.click();
+      await clickView(page, view.mode);
       await page.waitForFunction(
         (m) => document.querySelector(`.view[data-mode="${m}"]`)?.getAttribute('aria-pressed') === 'true',
         view.mode,
@@ -618,7 +630,7 @@ async function main() {
 
     // 2b. Verify UI overhaul guarantees: no #stats overlap in Bento/Decisions, Utilities popover, single sidebar & collapsed inspector in Notes.
     for (const non3d of ['bento', 'decisions', 'atlas']) {
-      await page.locator(`.view[data-mode="${non3d}"]`).click();
+      await clickView(page, non3d);
       await page.waitForFunction(
         (m) => document.body.classList.contains(`mode-${m}`),
         non3d,
@@ -734,22 +746,13 @@ async function main() {
     await page.locator('[data-editor-mode="live"]').click();
     const liveHost = page.locator('#studio-live-host');
     await liveHost.waitFor({ state: 'visible' });
-    await page.waitForFunction(
-      () => document.querySelectorAll('#studio-live-host .live-block').length > 0,
-    );
-    // A paragraph with a wikilink in it opens that note instead of editing, so
-    // pick one that only holds plain text.
-    const liveParagraph = liveHost
-      .locator('.live-block.is-paragraph')
-      .filter({ hasNot: page.locator('.wikilink') })
-      .last();
-    await liveParagraph.click();
-    const liveInput = liveHost.locator('.live-block-input');
-    await liveInput.waitFor({ state: 'visible' });
+    const richEditor = liveHost.locator('.rich-editor-content');
+    await richEditor.waitFor({ state: 'visible' });
+    await richEditor.click();
     const liveSentinel = `LIVE_EDIT_${Date.now()}`;
-    const existingBlockText = await liveInput.inputValue();
-    await liveInput.fill(`${existingBlockText} ${liveSentinel}`);
-    await liveInput.focus();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(` ${liveSentinel}`);
+    await richEditor.focus();
 
     const liveSaveRespPromise = page.waitForResponse(
       (res) => res.url().includes('/api/note') && res.request().method() === 'POST',
@@ -779,7 +782,7 @@ async function main() {
     await page.goto(siteServer.url, { waitUntil: 'domcontentloaded' });
     const ogRes = await fetch(`${siteServer.url}social-preview.jpg`);
     assert.equal(ogRes.status, 200, 'Expected OG social-preview.jpg to serve HTTP 200');
-    for (const tabId of ['universe', 'replay', 'atlas', 'bento', 'decisions', 'brain']) {
+    for (const tabId of ['universe', 'rho', 'replay', 'atlas', 'bento', 'decisions', 'notes', 'brain']) {
       await page.locator(`[data-view-tab="${tabId}"]`).click();
       await page.waitForFunction(
         (id) =>
@@ -890,19 +893,11 @@ async function main() {
       );
       await mobilePage.locator('#notes-canvas').waitFor({ state: 'visible' });
 
-      // Live Preview tap-to-edit on mobile
+      // Live Preview (Tiptap rich text) on mobile
       await mobilePage.locator('[data-editor-mode="live"]').tap();
-      await mobilePage.waitForFunction(
-        () => document.querySelectorAll('#studio-live-host .live-block').length > 0,
-      );
-      // Same as desktop: tap a plain-text paragraph, never one that would
-      // navigate through a wikilink.
-      await mobilePage
-        .locator('#studio-live-host .live-block.is-paragraph')
-        .filter({ hasNot: mobilePage.locator('.wikilink') })
-        .last()
-        .tap();
-      await mobilePage.locator('#studio-live-host .live-block-input').waitFor({ state: 'visible' });
+      const mobileRich = mobilePage.locator('#studio-live-host .rich-editor-content');
+      await mobileRich.waitFor({ state: 'visible' });
+      await mobileRich.tap();
 
       // Mobile inspector drawer open/close
       await mobilePage.locator('#notes-toggle-inspector').tap();
@@ -1005,21 +1000,21 @@ async function main() {
         );
 
         // Bento must show the stripped subfolders, not collapse the whole vault into one NestedVault box.
-        await staticPage.locator('.view[data-mode="bento"]').click();
+        await clickView(staticPage, 'bento');
         await staticPage.waitForFunction(() => document.querySelectorAll('#bento-board .bento-cell').length >= 3);
 
         // Decisions board must populate from frontmatter type: research.
-        await staticPage.locator('.view[data-mode="decisions"]').click();
+        await clickView(staticPage, 'decisions');
         await staticPage.waitForFunction(() => document.querySelectorAll('#decisions-board .decision-card').length >= 1);
 
         // Atlas & Graph must switch cleanly without errors.
-        await staticPage.locator('.view[data-mode="atlas"]').click();
+        await clickView(staticPage, 'atlas');
         await staticPage.waitForFunction(() => !document.getElementById('atlas')?.hidden);
-        await staticPage.locator('.view[data-mode="universe"]').click();
+        await clickView(staticPage, 'universe');
         await staticPage.waitForFunction(() => !document.getElementById('stage')?.hidden);
 
         // Notes view must expose Download .md export in the more menu.
-        await staticPage.locator('.view[data-mode="notes"]').click();
+        await clickView(staticPage, 'notes');
         await staticPage.locator('#notes-export-md').waitFor({ state: 'attached' });
       } finally {
         fs.rmSync(nestedTmp, { recursive: true, force: true });
