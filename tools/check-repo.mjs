@@ -123,6 +123,15 @@ const siteHtml = read('site/index.html');
 assert.ok(siteHtml.includes(`<span class="brand-version">v${version}</span>`), `site/index.html header version out of sync (expected v${version})`);
 assert.ok(siteHtml.includes(`Cortex ${version}`), `site/index.html hero kicker out of sync (expected Cortex ${version})`);
 assert.ok(siteHtml.includes(`CortexSetup-${version}.exe`), `site/index.html Windows download out of sync`);
+const downloadBase = 'https://github.com/thijnperd/obsidian-cortex/releases/download/latest-2';
+for (const asset of [
+  `CortexSetup-${version}.exe`,
+  'cortex-windows-x86_64.zip',
+  'cortex-macos-arm64.tar.gz',
+  'cortex-linux-x86_64.tar.gz',
+]) {
+  assert.ok(siteHtml.includes(`href="${downloadBase}/${asset}"`), `site/index.html missing direct download link for ${asset}`);
+}
 assert.ok(!siteHtml.includes('>v2.0<') && !siteHtml.includes('Cortex 2.0'), 'site/index.html still contains stale v2.0 header copy');
 
 const siteJs = read('site/main.js');

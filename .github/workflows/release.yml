@@ -250,6 +250,24 @@ jobs:
             runner is queued, and the download is not held back waiting for it.
           files: artifacts/*
           fail_on_unmatched_files: false
+      - name: Remove stale assets from latest-2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Keep only the files from this build, their checksums, and the macOS
+          # archive that publish-macos attaches separately. Old versioned
+          # installers must not stay on the rolling release page.
+          expected="$(cd artifacts && printf '%s\n' * SHA256SUMS.txt cortex-macos-arm64.tar.gz | sort -u)"
+          assets="$(gh release view latest-2 --json assets --jq '.assets[].name')"
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            if ! printf '%s\n' "$expected" | grep -Fxq "$name"; then
+              echo "Removing stale asset: $name"
+              gh release delete-asset latest-2 "$name" --yes
+            fi
+          done <<< "$assets"
 
   # Adds the macOS archive to whichever release was just created, so a slow
   # macOS queue costs only its own job, never the download.
