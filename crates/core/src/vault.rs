@@ -344,8 +344,9 @@ impl Vault {
             out[edge.to].push((edge.from, edge.weight));
         }
         for list in &mut out {
-            list.sort_by_key(|(index, weight)| {
-                (std::cmp::Reverse(*weight), self.notes[*index].title.clone())
+            list.sort_by(|(a, wa), (b, wb)| {
+                wb.cmp(wa)
+                    .then_with(|| self.notes[*a].title.cmp(&self.notes[*b].title))
             });
         }
         out
@@ -360,8 +361,8 @@ impl Vault {
         let linked: HashSet<usize> = self
             .edges
             .iter()
-            .filter(|edge| edge.from == target)
-            .map(|edge| edge.to)
+            .filter(|edge| edge.to == target)
+            .map(|edge| edge.from)
             .collect();
         let mut hits = Vec::new();
         for (index, note) in self.notes.iter().enumerate() {

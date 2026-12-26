@@ -105,6 +105,8 @@ impl VaultHandle {
 pub struct Snapshot {
     vault: Vault,
     search: SearchIndex,
+    backlinks: Vec<Vec<(usize, u32)>>,
+    neighbours: Vec<Vec<usize>>,
     graph_json: String,
     positions: HashMap<String, [f32; 3]>,
     version: String,
@@ -512,7 +514,20 @@ fn build_snapshot(
         .iter()
         .map(|node| (node.id.clone(), [node.x, node.y, node.z]))
         .collect();
+    // The snapshot is immutable. Build both directions once per scan, not
+    // each time the reader follows a link. Reciprocal links count only once.
+    let mut neighbours = vec![Vec::new(); vault.notes.len()];
+    for edge in &vault.edges {
+        neighbours[edge.from].push(edge.to);
+        neighbours[edge.to].push(edge.from);
+    }
+    for list in &mut neighbours {
+        list.sort_unstable();
+        list.dedup();
+    }
     Ok(Snapshot {
+        neighbours,
+        backlinks: vault.backlinks(),
         version: vault.fingerprint().to_string(),
         graph_json: graph.to_json(),
         positions,
@@ -1217,13 +1232,9 @@ async fn api_note(State(state): State<AppState>, Query(query): Query<NoteQuery>)
     };
     let note = &snapshot.vault.notes[index];
 
-    let backlinks = snapshot
-        .vault
-        .backlinks()
-        .into_iter()
-        .nth(index)
-        .unwrap_or_default()
-        .into_iter()
+    let backlinks = snapshot.backlinks[index]
+        .iter()
+        .copied()
         .take(24)
         .map(|(source, weight)| {
             let src_note = &snapshot.vault.notes[source];
@@ -1253,7 +1264,7 @@ async fn api_note(State(state): State<AppState>, Query(query): Query<NoteQuery>)
         })
         .collect::<Vec<_>>();
 
-    let related = related_notes(&snapshot.vault, index, 8);
+    let related = related_notes(&snapshot, index, 8);
 
     let mut seen = HashSet::new();
     let evidence = note
@@ -1325,27 +1336,27 @@ async fn api_note(State(state): State<AppState>, Query(query): Query<NoteQuery>)
     )
 }
 
-fn related_notes(vault: &Vault, target: usize, limit: usize) -> Vec<NoteRef> {
-    let mut neighbours: HashMap<usize, HashSet<usize>> = HashMap::new();
-    for edge in &vault.edges {
-        neighbours.entry(edge.from).or_default().insert(edge.to);
-        neighbours.entry(edge.to).or_default().insert(edge.from);
-    }
-    let Some(base) = neighbours.get(&target) else {
-        return Vec::new();
-    };
-    let mut scored: Vec<(usize, f32)> = Vec::new();
-    for (candidate, other) in &neighbours {
-        if *candidate == target {
-            continue;
-        }
-        let intersection = base.intersection(other).count() as f32;
-        let union = (base.len() + other.len()).max(1) as f32 - intersection;
-        let score = intersection / union.max(1.0);
-        if score > 0.0 {
-            scored.push((*candidate, score));
+fn related_notes(snapshot: &Snapshot, target: usize, limit: usize) -> Vec<NoteRef> {
+    let vault = &snapshot.vault;
+    let neighbours = &snapshot.neighbours;
+    let base = &neighbours[target];
+    // Only two-hop candidates have a nonzero Jaccard similarity. Each
+    // distinct path via a shared neighbour contributes one to the numerator.
+    let mut shared = HashMap::new();
+    for &via in base {
+        for &candidate in &neighbours[via] {
+            if candidate != target {
+                *shared.entry(candidate).or_insert(0usize) += 1;
+            }
         }
     }
+    let mut scored: Vec<_> = shared
+        .into_iter()
+        .map(|(candidate, count)| {
+            let union = base.len() + neighbours[candidate].len() - count;
+            (candidate, count as f32 / union as f32)
+        })
+        .collect();
     scored.sort_by(|a, b| {
         b.1.partial_cmp(&a.1)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -2066,6 +2077,37 @@ async fn security_headers(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_connections_deduplicate_reciprocal_links_and_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name, text| std::fs::write(dir.path().join(name), text).unwrap();
+        write("Start.md", "[[Hub]] [[Other]]");
+        write("Hub.md", "[[Start]] [[Alpha]] [[Beta]]");
+        write("Other.md", "[[Beta]]");
+        write("Alpha.md", "[[Hub]]");
+        write("Beta.md", "");
+        write("Isolated.md", "Start");
+        let first = build_snapshot(dir.path(), "test", None).unwrap();
+        let index = first.vault.index_of("Start").unwrap();
+        assert_eq!(first.backlinks[index].len(), 1);
+        let related = related_notes(&first, index, 8);
+        assert_eq!(
+            related.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            ["Beta", "Alpha"]
+        );
+        assert_eq!(
+            first.vault.unlinked_mentions(index, "Start", 12),
+            [first.vault.index_of("Isolated").unwrap()]
+        );
+
+        write("Start.md", "No more links");
+        write("Hub.md", "No more links");
+        let next = build_snapshot(dir.path(), "test", Some(&first)).unwrap();
+        let index = next.vault.index_of("Start").unwrap();
+        assert!(next.backlinks[index].is_empty());
+        assert!(related_notes(&next, index, 8).is_empty());
+    }
 
     #[test]
     fn vault_ids_are_stable_and_distinct() {
