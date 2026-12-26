@@ -554,7 +554,7 @@ export function mountPdfViewer(container, {
     }
     updateToolbar();
     const target = pageStates.get(currentPage);
-    if (target) target.el.scrollIntoView({ block: 'start' });
+    if (target) scrollToPage(target);
     for (const state of pageStates.values()) {
       if (state.el.getBoundingClientRect().top < pagesHost.getBoundingClientRect().bottom + 600) {
         renderPage(state);
@@ -569,6 +569,13 @@ export function mountPdfViewer(container, {
     baseScale = fit;
   }
 
+  // scrollIntoView also scrolls the enclosing note and hides the toolbar.
+  function scrollToPage(state, smooth = false) {
+    const top = pagesHost.scrollTop + state.el.getBoundingClientRect().top - pagesHost.getBoundingClientRect().top;
+    const animate = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    pagesHost.scrollTo({ top, behavior: animate ? 'smooth' : 'auto' });
+  }
+
   function goToPage(page, { smooth = false } = {}) {
     readyPromise.then(() => {
       if (destroyed) return;
@@ -576,8 +583,7 @@ export function mountPdfViewer(container, {
       currentPage = target;
       const state = pageStates.get(target);
       if (state) {
-        if (smooth) state.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        else state.el.scrollIntoView({ block: 'start' });
+        scrollToPage(state, smooth);
         renderPage(state);
       }
       updateToolbar();
@@ -797,6 +803,7 @@ export function mountPdfViewer(container, {
 
   return {
     ready: readyPromise,
+    get currentPage() { return numPages ? currentPage : null; },
     goToPage(page, opts) {
       return readyPromise.then(() => goToPage(page, opts));
     },

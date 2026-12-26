@@ -80,7 +80,7 @@
     <symbol id="i-labels" viewBox="0 0 24 24"><path d="M3 8V5H21V8M12 5V19M8 19H16"/></symbol>
   </svg>
 
-  <canvas id="stage" aria-label="Graph of notes"></canvas>
+  <canvas id="stage" tabindex="0" aria-label="Graph of notes. Press slash to search notes."></canvas>
   <div class="labels" id="labels"></div>
   <canvas id="atlas" class="atlas" tabindex="0" hidden
     aria-label="Map of notes. Arrow keys pan, plus and minus zoom, zero resets, Enter opens the highlighted place."></canvas>
@@ -125,8 +125,14 @@
 
     <div class="notes-main-pane" id="notes-main-pane">
       <header class="notes-tabs-bar">
-        <button class="btn notes-mobile-back" id="notes-mobile-back" type="button" aria-label="Back to notes list">
+        <button id="notes-brain" class="text-button" type="button" aria-label="Return to Brain" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-brain"></use></svg>Brain
+        </button>
+        <button id="notes-back" class="icon-button" type="button" aria-label="Previous note" hidden>
           <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+        </button>
+        <button class="btn notes-mobile-back" id="notes-mobile-back" type="button" aria-label="Back to notes list">
+          <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
           <span>Notes</span>
         </button>
         <button class="icon-button" id="notes-toggle-list" type="button" title="Toggle notes list" aria-label="Toggle notes list" aria-pressed="true">
@@ -163,7 +169,7 @@
       </header>
 
       <div class="notes-workspace" id="notes-workspace">
-        <div class="notes-canvas" id="notes-canvas"></div>
+        <div class="notes-canvas" id="notes-canvas" tabindex="-1"></div>
         <nav class="notes-mini-outline" id="notes-mini-outline" aria-label="Document outline" hidden></nav>
       </div>
     </div>
@@ -408,7 +414,7 @@
         <button class="icon-button" id="panel-close" type="button" title="Close (esc)" aria-label="Close note"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
       </div>
     </header>
-    <div class="panel-scroll" id="panel-body"></div>
+    <div class="panel-scroll" id="panel-body" tabindex="-1"></div>
     <footer class="panel-actions" id="panel-actions"></footer>
   </aside>
 

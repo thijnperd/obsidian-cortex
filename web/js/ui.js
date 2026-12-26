@@ -754,7 +754,7 @@ function connectionsHtml(detail, writable = false) {
       empty: 'No typed links on this note.',
     });
   }
-  if (detail.kind && detail.evidence) {
+  if (detail.kind && detail.kind !== 'pdf' && detail.evidence) {
     groups.push({
       id: 'sources',
       label: 'Sources',
@@ -896,15 +896,23 @@ export function panelHtml(detail, markdownHtml, writable = false) {
     detail.created || 'Undated',
     `${words} words`,
     `${readMin} min read`,
-    `${detail.backlinks.length} ${detail.backlinks.length === 1 ? 'backlink' : 'backlinks'}`,
   ]
     .map((part) => `<span>${escapeHtml(part)}</span>`)
     .join('');
 
+  const connections = [
+    ['backlinks', 'backlink', 'backlinks'],
+    ['outgoing', 'outgoing', 'outgoing'],
+    ['related', 'related', 'related'],
+  ].map(([group, one, many]) => {
+    const count = detail[group]?.length || 0;
+    return count ? `<button type="button" data-jump-connection="${group}">${count} ${count === 1 ? one : many}</button>` : '';
+  }).join('');
+
   return `
     <div class="panel-article">
-      <h1 class="note-title">${escapeHtml(detail.title)}</h1>
-      <div class="note-meta">${meta}</div>
+      <h1 class="note-title" tabindex="-1">${escapeHtml(detail.title)}</h1>
+      <div class="note-meta">${meta}${connections ? `<div class="note-jumps">${connections}</div>` : ''}</div>
       ${tags ? `<div class="note-tags">${tags}</div>` : ''}
       ${decisionTrail(detail)}
       <div class="prose" id="note-prose">${markdownHtml}</div>
@@ -1011,6 +1019,36 @@ export function extractFrontmatterProperties(raw) {
   return props;
 }
 
+// Keep filtering proportional to the visible results. Append another batch on
+// scroll, with a native button for keyboard users and non-scrolling layouts.
+function renderFeedRows(container, rows, renderRow, revealIndex = -1) {
+  const batch = 100;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'btn feed-more';
+  let cursor = 0;
+  function append(end) {
+    more.remove();
+    const fragment = document.createDocumentFragment();
+    while (cursor < Math.min(rows.length, end)) renderRow(rows[cursor++], fragment);
+    const first = fragment.querySelector('button');
+    if (cursor < rows.length) {
+      more.textContent = `Show more (${rows.length - cursor} remaining)`;
+      fragment.appendChild(more);
+    } else {
+      container.onscroll = null;
+    }
+    container.appendChild(fragment);
+    return first;
+  }
+  more.onclick = () => append(cursor + batch)?.focus();
+  container.onscroll = () => {
+    if (container.scrollHeight - container.scrollTop - container.clientHeight < 240
+      && document.activeElement !== more) append(cursor + batch);
+  };
+  append(Math.max(batch, revealIndex + 1));
+}
+
 /**
  * Render the left-hand Notes Studio feed (Notion & Obsidian style).
  */
@@ -1029,6 +1067,7 @@ export function renderNotesStudioList(
   } = {},
 ) {
   if (!container) return;
+  container.onscroll = null;
   container.innerHTML = '';
 
   if (!notes.length) {
@@ -1045,7 +1084,7 @@ export function renderNotesStudioList(
   recentIds.forEach((id, idx) => recentRank.set(id, idx));
 
   let currentSection = null;
-  for (const note of notes) {
+  renderFeedRows(container, notes, (note, fragment) => {
     const isPinned = pinnedSet.has(note.id);
     let bucket = '';
     if (sortBy === 'recent') {
@@ -1066,7 +1105,7 @@ export function renderNotesStudioList(
       const header = document.createElement('div');
       header.className = 'notes-feed-group';
       header.textContent = bucket;
-      container.appendChild(header);
+      fragment.appendChild(header);
     }
 
     const card = document.createElement('div');
@@ -1091,7 +1130,7 @@ export function renderNotesStudioList(
       topRow.appendChild(dateEl);
     }
 
-    const excerptText = cleanSnippet(note.snippet || '');
+    const excerptText = cleanSnippet(note.snippet || note.excerpt || (note.body || '').slice(0, 140));
     const excerptEl = document.createElement('p');
     excerptEl.className = 'notes-card-excerpt';
     excerptEl.textContent = excerptText || 'Empty note — click to start writing…';
@@ -1135,8 +1174,8 @@ export function renderNotesStudioList(
       card.appendChild(pinBtn);
     }
 
-    container.appendChild(card);
-  }
+    fragment.appendChild(card);
+  });
 }
 
 /**
@@ -2041,8 +2080,9 @@ export function pdfPanelHtml(detail) {
   return `
     <div class="panel-article panel-article-pdf">
       <p class="note-crumb">PDF source · ${escapeHtml(detail.folder || 'root')}</p>
-      <h1 class="note-title">${escapeHtml(detail.title)}</h1>
+      <h1 class="note-title" tabindex="-1">${escapeHtml(detail.title)}</h1>
       <div class="panel-pdf-host" id="panel-pdf-host"></div>
+      ${detail.backlinks?.length ? connectionsHtml(detail) : ''}
     </div>
   `;
 }
@@ -2178,6 +2218,7 @@ export function renderNotesStudioTree(
   } = {},
 ) {
   if (!container) return;
+  container.onscroll = null;
   container.innerHTML = '';
   if (!notes.length) {
     const empty = document.createElement('div');
@@ -2207,9 +2248,9 @@ export function renderNotesStudioTree(
     node.notes.push(note);
   }
 
-  const frag = document.createDocumentFragment();
+  const rows = [];
 
-  const addNote = (note, depth) => {
+  const addNote = (note, depth, frag) => {
     const row = document.createElement('div');
     row.className = `tree-note${note.id === activeId ? ' is-active' : ''}`;
     row.setAttribute('role', 'treeitem');
@@ -2239,8 +2280,7 @@ export function renderNotesStudioTree(
     frag.appendChild(row);
   };
 
-  const addFolder = (folder, depth) => {
-    const open = forceOpen || openFolders.has(folder.path);
+  const addFolder = (folder, depth, open, frag) => {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = `tree-folder${open ? ' is-open' : ''}`;
@@ -2260,18 +2300,25 @@ export function renderNotesStudioTree(
     row.append(chevron, name, count);
     row.addEventListener('click', () => onToggleFolder?.(folder.path, !open));
     frag.appendChild(row);
-    if (open) walk(folder, depth + 1);
   };
 
   const walk = (folder, depth) => {
     const subfolders = [...folder.folders.values()].sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-    for (const sub of subfolders) addFolder(sub, depth);
-    for (const note of folder.notes) addNote(note, depth);
+    for (const sub of subfolders) {
+      const open = forceOpen || openFolders.has(sub.path);
+      rows.push({ folder: sub, depth, open });
+      if (open) walk(sub, depth + 1);
+    }
+    for (const note of folder.notes) rows.push({ note, depth });
   };
 
   walk(root, 0);
-  container.appendChild(frag);
+  const reveal = forceOpen ? -1 : rows.findIndex((row) => row.note?.id === activeId);
+  renderFeedRows(container, rows, ({ note, folder, depth, open }, fragment) => {
+    if (note) addNote(note, depth, fragment);
+    else addFolder(folder, depth, open, fragment);
+  }, reveal);
   const active = container.querySelector('.tree-note.is-active');
-  if (active) active.scrollIntoView({ block: 'nearest' });
+  if (active && !forceOpen) active.scrollIntoView({ block: 'nearest' });
 }

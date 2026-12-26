@@ -672,13 +672,13 @@ function inline(value, exists, ctx = { pipIndex: 0, taskIndex: 0 }) {
     const name = (alias || cleanTarget).trim();
     if (isAttachmentTarget(cleanTarget)) {
       return stash(
-        `<a class="wikilink wikilink-file" data-target="${cleanTarget}" data-file="true" title="Attachment: ${cleanTarget}">${name}</a>`,
+        `<a href="#" class="wikilink wikilink-file" data-target="${cleanTarget}" data-file="true" title="Attachment: ${cleanTarget}">${name}</a>`,
       );
     }
     const found = exists(cleanTarget);
     const classes = `wikilink${found ? '' : ' is-missing'}`;
     return stash(
-      `<a class="${classes}" data-target="${cleanTarget}"${found ? '' : ' aria-disabled="true"'}>${name}</a>`,
+      `<a href="#" class="${classes}" data-target="${cleanTarget}">${name}</a>`,
     );
   });
 

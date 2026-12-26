@@ -16,6 +16,7 @@ import {
   toggleNthBallotBox,
   toggleNthTaskBox,
 } from '../web/js/markdown.js';
+import { Camera } from '../web/js/camera.js';
 import { createDraftWriter } from '../web/js/editor.js';
 import { advanceShaderTime, clamp, easeInOut, lookAt, multiply, perspective, project, smoothstep } from '../web/js/math.js';
 import { buildAppearValues, buildBrainPositions } from '../web/js/morph.js';
@@ -674,4 +675,23 @@ test('Rho Galaxy layout is deterministic, bounded and gives each folder its own 
   const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
   assert.ok(mean(ringA) < mean(ringB), 'sorted folders get progressively larger rings');
   assert.ok(Math.abs(mean(radii([4])) - mean(ringA)) > 0.1);
+});
+
+test('reading holds the camera steady and reduced motion settles focus immediately', () => {
+  const camera = new Camera();
+  camera.orbit(30, 40);
+  const yaw = camera.yaw;
+  camera.update(1 / 60, { reading: true });
+  assert.equal(camera.yaw, yaw);
+  camera.focusOn([1, 2, 3], 0.9);
+  camera.update(1 / 60, { reducedMotion: true });
+  assert.deepEqual(camera.target, [1, 2, 3]);
+  assert.equal(camera.distance, 0.9);
+  assert.equal(camera.yaw, yaw);
+});
+
+test('reader links are keyboard targets and keep the original PDF page and alias', () => {
+  const html = renderMarkdown('[[Note]] [[Books/Field Guide.pdf#page=2|See page two]]');
+  assert.match(html, /<a href="#" class="wikilink" data-target="Note">Note<\/a>/);
+  assert.match(html, /<a href="#" class="wikilink wikilink-file" data-target="Books\/Field Guide.pdf#page=2"[^>]*>See page two<\/a>/);
 });

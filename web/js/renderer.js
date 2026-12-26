@@ -61,6 +61,7 @@ function loc(gl, program, name) {
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
+    this.lastView = new Float32Array(16);
     this.gl = initGL(canvas);
     const gl = this.gl;
     this.canvas.addEventListener('webglcontextlost', (event) => {
@@ -189,6 +190,7 @@ export class Renderer {
     if (this.targets && width === this.width && height === this.height) return;
     const gl = this.gl;
     this.dpr = dpr;
+    this.dirty = true;
     this.width = width;
     this.height = height;
     this.cssWidth = rect.width || 1;
@@ -505,6 +507,7 @@ export class Renderer {
   /// Galaxy look: classic (unchanged), rho (orbital folder systems), quasar
   /// (blue-white core and twin jets, inspired by 0slow0/black-hole-graph).
   setGalaxyLook(look) {
+    this.dirty = true;
     const next = look === 'rho' || look === 'quasar' ? look : 'classic';
     if (next === this.galaxyLook) return;
     this.galaxyLook = next;
@@ -535,6 +538,7 @@ export class Renderer {
     const target = clamp(value, 0, 1);
     if (!force && Math.abs(target - this.morph) < 0.0004) return;
     this.morph = target;
+    this.dirty = true;
     const data = this.posData;
     const universe = this.universe;
     const brain = this.brain;
@@ -550,6 +554,7 @@ export class Renderer {
   }
 
   setStarMode(mode) {
+    this.dirty = true;
     this.starMode = mode === 'anime' || mode === 'dots' ? mode : 'glow';
   }
 
@@ -574,6 +579,7 @@ export class Renderer {
   }
 
   setReveal(value) {
+    if (this.reveal !== value) this.dirty = true;
     this.reveal = clamp(value, 0, 1);
   }
 
@@ -619,6 +625,7 @@ export class Renderer {
   }
 
   updateFocus() {
+    this.dirty = true;
     const gl = this.gl;
     if (!this.count) return;
     const focus = this.nodeFocus;
@@ -782,6 +789,13 @@ export class Renderer {
   render(camera, time) {
     const gl = this.gl;
     if (!this.graph || !this.targets) return;
+    // A paused or reduced-motion scene can sit unchanged behind the reader
+    // for minutes. Keep the last frame and pick coordinates until input,
+    // a camera movement or a scene change requires a redraw.
+    if (!this.dirty && this.time === time
+      && this.lastView.every((v, i) => Math.abs(v - camera.viewProjection[i]) < 1e-6)) return false;
+    this.lastView.set(camera.viewProjection);
+    this.dirty = false;
     this.time = time;
     const targets = this.targets;
 
@@ -956,6 +970,7 @@ export class Renderer {
     gl.bindVertexArray(null);
 
     this.projectNodes(camera);
+    return true;
   }
 
   drawFullscreen() {

@@ -604,6 +604,35 @@ async function main() {
     await page.goto(appServer.url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.getElementById('boot')?.hidden === true, { timeout: 15000 });
 
+    if (opts.bin) {
+      // The seeded small vault has reciprocal links between these two notes.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await clickView(page, 'brain');
+      const ideas = page.locator('[data-folder-group="Ideas"]');
+      await ideas.locator('.folder-expand').click();
+      const opener = ideas.locator('[data-note-id="Ideas/Deep Work"]');
+      await opener.press('Space');
+      const panelTitle = page.locator('#panel .note-title');
+      await panelTitle.filter({ hasText: 'Deep Work' }).waitFor();
+      assert.equal(await panelTitle.evaluate((el) => el === document.activeElement), true);
+      await page.locator('#note-prose [data-target="Attention Economy"]').press('Enter');
+      await panelTitle.filter({ hasText: 'Attention Economy' }).waitFor();
+      await page.locator('[data-jump-connection="outgoing"]').click();
+      await page.locator('[data-conn-panel="outgoing"] .relation').first().press('Enter');
+      await panelTitle.filter({ hasText: 'Deep Work' }).waitFor();
+      await page.keyboard.press('Control+[');
+      await panelTitle.filter({ hasText: 'Attention Economy' }).waitFor();
+      assert.equal(await page.locator('#conn-tab-outgoing').getAttribute('aria-selected'), 'true');
+      await page.locator('#panel-forward').click();
+      await panelTitle.filter({ hasText: 'Deep Work' }).waitFor();
+      await page.locator('#panel-open-studio').click();
+      await page.locator('#notes-brain').click();
+      await page.locator('#panel').waitFor({ state: 'hidden' });
+      assert.equal(await opener.evaluate((el) => el === document.activeElement), true);
+      await ideas.locator('.folder-expand').click();
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+
     // 2. Visit all 8 views and verify real DOM/canvas activation.
     const views = [
       { mode: 'notes', check: () => !document.getElementById('notes-studio')?.hidden },

@@ -69,8 +69,13 @@ export class Camera {
       : mode === 'universe' ? galaxy : [.55,.22,0];
   }
 
-  update(dt) {
-    if (this.dragging) {
+  update(dt, { reading = false, reducedMotion = false } = {}) {
+    if (reducedMotion || reading) this.velocityYaw = this.velocityPitch = 0;
+    if (reducedMotion) {
+      this.distance = this.desiredDistance;
+      for (let axis = 0; axis < 3; axis += 1) this.target[axis] = this.desiredTarget[axis];
+    }
+    if (this.dragging || reading) {
       this.idle = 0;
     } else {
       this.yaw += this.velocityYaw;
@@ -80,7 +85,7 @@ export class Camera {
       this.idle += dt;
       // A section title pins the view to that folder: drifting away from it
       // after five seconds makes the camera feel like it ignored the click.
-      if (this.autoRotate && !this.sectionFocus && this.idle > 5) {
+      if (!reducedMotion && this.autoRotate && !this.sectionFocus && this.idle > 5) {
         this.yaw += dt * 0.035;
       }
     }

@@ -1222,6 +1222,8 @@ body.panel-expanded .panel-scroll {
 
 .panel-actions {
   display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--s2);
   min-height: 48px;
@@ -5978,4 +5980,50 @@ body:has(#panel:not([hidden])) .rho-preview { display: none; }
 @media (max-width: 640px) {
   .studio-live-title { font-size: 27px; }
   .rich-bubble-btn { min-width: 32px; height: 30px; }
+}
+
+/* Reader navigation */
+#notes-brain {
+  display: inline-flex;
+  gap: var(--s1);
+  align-items: center;
+  flex: none;
+  color: var(--accent);
+}
+#notes-brain .icon { width: 15px; height: 15px; }
+.note-jumps { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.note-jumps button {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+.note-jumps button:hover { text-decoration: underline; }
+.prose a.wikilink-file.is-pdf {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.prose a.wikilink-file.is-pdf::before {
+  content: "PDF";
+  font: 600 10px var(--sans);
+  letter-spacing: 0.04em;
+}
+.prose a.wikilink-file.is-pdf:hover { background: var(--accent-soft); }
+.feed-more { flex: none; margin-block: var(--s3); }
+.panel-status:empty { display: none; }
+.panel-article .connections-tabs { flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  .panel-actions .btn { min-height: 36px; }
+  .panel-head .icon-button { min-width: 36px; min-height: 40px; }
+  .note-jumps { width: 100%; }
+  .note-jumps button { padding-block: var(--s2); }
+  .panel-pdf-host .pdf-viewer { min-height: 0; height: 62svh; }
+  .pdf-toolbar { padding: var(--s2); }
+  .pdf-tool-btn { min-width: 32px; min-height: 36px; }
+  .notes-studio.is-mobile-reading .notes-tabs-bar { flex-wrap: wrap; }
 }

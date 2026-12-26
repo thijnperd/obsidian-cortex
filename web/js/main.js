@@ -45,6 +45,7 @@ const state = {
   hidden: new Set(),
   expandedFolders: new Set(),
   lookup: new Map(),
+  indices: new Map(),
   incoming: new Map(),
   detail: null,
   draft: '',
@@ -71,7 +72,7 @@ const state = {
   rhoPreviewIndex: null,
   rhoPreviewClosed: false,
   panelPdfController: null,
-  pendingPdfPage: null,
+  readerOrigin: null,
   bookDialog: { mode: null, id: null },
   confirmResolve: null,
   activeTallySection: null,
@@ -262,6 +263,8 @@ const els = {
   notesMoreMenu: document.getElementById('notes-more-menu'),
   notesToggleList: document.getElementById('notes-toggle-list'),
   notesMobileBack: document.getElementById('notes-mobile-back'),
+  notesBrain: document.getElementById('notes-brain'),
+  notesBack: document.getElementById('notes-back'),
   notesTabs: document.getElementById('notes-tabs'),
   notesTabNew: document.getElementById('notes-tab-new'),
   notesSaveStatus: document.getElementById('notes-save-status'),
@@ -1191,6 +1194,7 @@ function wire() {
   const labels = document.getElementById('map-labels');
   labels.onclick = () => {
     els.labels.hidden = !els.labels.hidden;
+    if (!els.labels.hidden && state.renderer) updateLabels();
     labels.setAttribute('aria-pressed', String(!els.labels.hidden));
   };
   document.getElementById('map-reset').onclick = resetCamera;
@@ -1317,15 +1321,10 @@ function wire() {
   els.sectionFocusExit.addEventListener('click', () => clearFolderFocus());
   els.panelClose.addEventListener('click', closePanel);
   els.panelBack.addEventListener('click', goBack);
+  els.notesBack.addEventListener('click', goBack);
   els.panelForward.addEventListener('click', goForward);
-  if (els.panelOpenStudio) {
-    els.panelOpenStudio.addEventListener('click', () => {
-      const targetId = state.detail?.id || (state.selected != null ? state.graph?.nodes[state.selected]?.id : null);
-      if (targetId && isMobileViewport()) state.studio.mobileReading = true;
-      setMode('notes');
-      if (targetId) openNoteInStudio(targetId, { reveal: true });
-    });
-  }
+  els.panelOpenStudio.addEventListener('click', requestEdit);
+  els.notesBrain.addEventListener('click', () => setMode('brain', { animate: false, dismissReader: true }));
   if (els.surpriseNote) {
     els.surpriseNote.addEventListener('click', openRandomNote);
   }
@@ -1657,6 +1656,10 @@ function showApp() {
 }
 
 function resetVaultState() {
+  cleanupPanelPdf();
+  state.readerOrigin = null;
+  els.notesBrain.hidden = true;
+  setPanelExpanded(false);
   closeMobileDrawers();
   cleanupStudioCanvas();
   clearTimeout(state.studio.autoSaveTimer);
@@ -1735,6 +1738,7 @@ async function refreshGraph() {
 }
 
 function applyGraph(graph) {
+  state.cache.clear();
   state.graph = graph;
   state.meta = graph.meta;
   if (state.rhoPreviewIndex != null && !graph.nodes[state.rhoPreviewIndex]) state.rhoPreviewIndex = null;
@@ -1771,8 +1775,8 @@ function applyGraph(graph) {
   if (openVaultBtn) openVaultBtn.hidden = state.live;
   const overview = isOverview(graph.nodes.length);
   ui.setStats(graph.meta, overview);
-  ui.renderDecisions(els.decisionsBoard, graph.structures, openDecision);
-  syncBento();
+  if (state.mode === 'decisions') ui.renderDecisions(els.decisionsBoard, graph.structures, openDecision);
+  if (state.mode === 'bento') syncBento();
   buildLookup();
   buildIncoming();
   renderSidebarPinned();
@@ -1814,7 +1818,9 @@ function applyGraph(graph) {
 
 function buildLookup() {
   state.lookup.clear();
-  for (const node of state.graph.nodes) {
+  state.indices.clear();
+  for (const [index, node] of state.graph.nodes.entries()) {
+    state.indices.set(node.id, index);
     state.lookup.set(node.id.toLowerCase(), node.id);
     state.lookup.set(node.title.toLowerCase(), node.id);
     const stem = node.id.split('/').pop();
@@ -1855,7 +1861,7 @@ function openDecision(id) {
 
 function nodeIndex(id) {
   if (!state.graph) return -1;
-  return state.graph.nodes.findIndex((node) => node.id === id);
+  return state.indices.get(id) ?? -1;
 }
 
 function computeTimeline() {
@@ -1878,6 +1884,26 @@ function computeTimeline() {
   state.replay.max = max;
 }
 
+function addNoteLabel(index, temporary = false) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = 'star-label';
+  element.onclick = () => openNote(index);
+  element.textContent = state.graph.nodes[index].title;
+  els.labels.appendChild(element);
+  state.labels.push({ index, element, temporary });
+}
+
+// Overview and filtered maps don't normally label every star. Keep the
+// selected one visible without rebuilding the other labels or losing focus.
+function syncSelectedLabel() {
+  const last = state.labels.at(-1);
+  if (last?.temporary) state.labels.pop().element.remove();
+  if (state.selected != null && !state.labels.some(({ index }) => index === state.selected)) {
+    addNoteLabel(state.selected, true);
+  }
+}
+
 function buildLabels() {
   els.labels.innerHTML = '';
   state.labels = [];
@@ -1889,7 +1915,7 @@ function buildLabels() {
   // to label usefully, and a dozen labels only add noise. Hovering still names
   // a note, and a selected note keeps its label. When focused on a folder or
   // local graph, include every note in that focus set so zooming in names them.
-  const allEntries = state.graph.nodes
+  const allEntries = overview && !state.local && !state.folderFocus ? [] : state.graph.nodes
     .map((node, index) => ({ node, index }))
     .sort((a, b) => b.node.pagerank - a.node.pagerank);
   let ranked;
@@ -1900,22 +1926,11 @@ function buildLabels() {
   } else if (state.local) {
     ranked = allEntries.filter((entry) => state.local.nodes.has(entry.index));
   } else {
-    ranked = allEntries.slice(0, overview ? 0 : 36);
+    ranked = allEntries.slice(0, 36);
   }
   ranked = ranked.slice(0, 120);
-  if (state.selected != null && !ranked.some((entry) => entry.index === state.selected)) {
-    const index = state.selected;
-    ranked.unshift({ node: state.graph.nodes[index], index });
-  }
-  for (const entry of ranked) {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.className = 'star-label';
-    element.onclick = () => openNote(entry.index);
-    element.textContent = entry.node.title;
-    els.labels.appendChild(element);
-    state.labels.push({ index: entry.index, element });
-  }
+  for (const { index } of ranked) addNoteLabel(index);
+  syncSelectedLabel();
 
   // Section titles are folder names, just as Atlas names its countries. They
   // are placed first in updateLabels so note labels yield to them instead of
@@ -1948,7 +1963,7 @@ function buildLabels() {
 }
 
 function resizeCamera() {
-  if (!state.renderer) return;
+  if (!state.renderer || els.canvas.hidden) return;
   const width = els.canvas.clientWidth || 1;
   const height = els.canvas.clientHeight || 1;
   state.camera.aspect = width / height;
@@ -1970,7 +1985,8 @@ function loop(now) {
   // The boards and Notes Studio are DOM: no scene to draw, and no reason to keep paying for one.
   if (state.mode === 'decisions' || state.mode === 'bento' || state.mode === 'notes') return;
 
-  state.time = advanceShaderTime(state.time, dt, state.camera.autoRotate && !state.reducedMotion);
+  const reading = state.mode === 'brain' && !els.panel.hidden;
+  state.time = advanceShaderTime(state.time, dt, state.camera.autoRotate && !state.reducedMotion && !reading);
 
   if (state.brain !== state.brainTarget) {
     const delta = state.brainTarget - state.brain;
@@ -1992,8 +2008,8 @@ function loop(now) {
   }
   state.renderer.setReveal(state.reveal);
 
-  state.camera.update(dt);
-  state.renderer.render(state.camera, state.time);
+  state.camera.update(dt, { reading, reducedMotion: state.reducedMotion });
+  if (!state.renderer.render(state.camera, state.time)) return;
   if (!els.labels.hidden) updateLabels();
 }
 
@@ -2057,7 +2073,8 @@ function updateLabels() {
   for (const label of state.labels) {
     const screen = state.renderer.screenOf(label.index);
     const node = state.graph.nodes[label.index];
-    const focused = state.hover === label.index || state.selected === label.index;
+    const focused = state.hover === label.index || state.selected === label.index
+      || document.activeElement === label.element;
     let visible = screen.alpha > 0.5 && !state.hidden.has(node.folder)
       && (!state.folderFocus || node.folder === state.folderFocus || state.selected === label.index)
       && (!state.local || state.local.nodes.has(label.index))
@@ -2182,11 +2199,19 @@ function formatDate(progress) {
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
 }
 
-async function setMode(mode, { persist = true, animate = true } = {}) {
+async function setMode(mode, { persist = true, animate = true, dismissReader = false } = {}) {
   const prevMode = state.mode;
+  const resumeBrain = prevMode === 'notes' && mode === 'brain' && !els.notesBrain.hidden;
   if (prevMode === 'notes' && mode !== 'notes') {
     if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
+    rememberReadingPosition();
     cleanupStudioCanvas();
+  }
+  if (mode === 'notes' && prevMode !== 'notes') {
+    els.notesBrain.hidden = prevMode !== 'brain' || els.panel.hidden;
+    rememberReadingPosition();
+    cleanupPanelPdf();
+    setPanelExpanded(false);
   }
   closeToolbarMoreMenu();
   closeMobileDrawers();
@@ -2235,14 +2260,24 @@ async function setMode(mode, { persist = true, animate = true } = {}) {
     state.brainTarget = mode === 'brain' ? 1 : 0;
     if (!animate || !state.camera.autoRotate || state.reducedMotion) state.brain = state.brainTarget;
     state.renderer.setScene(mode);
-    state.camera.frame(mode);
-    if (state.local) frameLocal(state.local.nodes);
-    if (state.folderFocus) focusFolder(state.folderFocus);
-    else buildLabels();
+    if (resumeBrain) {
+      syncSelectedLabel();
+    } else {
+      state.camera.frame(mode);
+      if (state.local) frameLocal(state.local.nodes);
+      if (state.folderFocus) focusFolder(state.folderFocus);
+      else buildLabels();
+    }
     resizeCamera();
   }
 
-  if (prevMode === 'notes' && !domMode && state.detail) renderPanel(state.detail);
+  if (resumeBrain && dismissReader) {
+    resetReader();
+  } else if (prevMode === 'notes' && !domMode && state.detail) {
+    renderPanel(state.detail);
+    restorePanelPosition(currentEntry());
+  }
+  if (boardMode && state.graph) ui.renderDecisions(els.decisionsBoard, state.graph.structures, openDecision);
   if (bentoMode) syncBento();
   if (mode === 'replay' && animate && state.camera.autoRotate && !state.reducedMotion) {
     beginReplay();
@@ -2328,7 +2363,7 @@ function toggleFolder(name) {
   ui.syncFolders(state.hidden);
   state.renderer.setFolderFilter(state.hidden);
   if (state.mode === 'atlas') state.atlas?.setHidden(state.hidden);
-  syncBento();
+  if (state.mode === 'bento') syncBento();
 }
 
 function resetFolders() {
@@ -2341,7 +2376,7 @@ function resetFolders() {
   ui.syncFolders(state.hidden);
   state.renderer.setFolderFilter(state.hidden);
   if (state.mode === 'atlas') state.atlas?.setHidden(state.hidden);
-  syncBento();
+  if (state.mode === 'bento') syncBento();
 }
 
 /* ---------- tallies & point trackers ---------- */
@@ -2360,6 +2395,7 @@ function customTalliesKey() {
 
 async function preloadTallyNotes() {
   if (!state.live || !state.graph) return;
+  const graph = state.graph;
   const candidates = state.graph.nodes.filter(
     (node) =>
       /point|tally|tracker|score|cool|crybaby/i.test(node.title)
@@ -2367,10 +2403,11 @@ async function preloadTallyNotes() {
   );
   let loadedAny = false;
   for (const node of candidates.slice(0, 6)) {
+    if (graph !== state.graph) return;
     if (state.cache.has(node.id)) continue;
     try {
       const detail = await api.fetchNote(node.id, state.vaultId);
-      if (detail) {
+      if (detail && graph === state.graph) {
         state.cache.set(node.id, detail);
         loadedAny = true;
       }
@@ -2831,7 +2868,6 @@ async function confirmDeleteBook(id) {
     state.studio.tabs = state.studio.tabs.filter((tabId) => tabId !== id);
     if (state.vaultId) prefs.set(studioTabsKey(), state.studio.tabs);
     if (state.studio.activeId === id) state.studio.activeId = null;
-    if (state.pendingPdfPage?.id === id) state.pendingPdfPage = null;
     if (state.detail?.id === id) {
       state.detail = null;
       state.draft = '';
@@ -3717,7 +3753,7 @@ async function finishTour({ stay = false, completed = false } = {}) {
 function setHover(index) {
   if (state.hover === index) return;
   state.hover = index;
-  state.renderer.setFocus(index);
+  state.renderer.setFocus(index ?? state.selected);
   if (index == null) ui.hideTooltip();
   else {
     ui.showTooltip(state.graph.nodes[index], state.pointerX, state.pointerY);
@@ -3843,12 +3879,12 @@ function onKeyDown(event) {
     else openPalette();
     return;
   }
-  if (mod && event.key === '[') {
+  if (!typing && !state.palette.open && mod && event.key === '[') {
     event.preventDefault();
     goBack();
     return;
   }
-  if (mod && event.key === ']') {
+  if (!typing && !state.palette.open && mod && event.key === ']') {
     event.preventDefault();
     goForward();
     return;
@@ -3872,6 +3908,7 @@ function onKeyDown(event) {
     else if (hasOpenMobileDrawer()) closeMobileDrawers();
     else if (state.launching && (state.vaultId || state.graph)) hideLaunch();
     else if (state.mode === 'notes' && state.studio.zenMode) toggleStudioZen(false);
+    else if (state.mode === 'notes' && !typing && !els.notesBrain.hidden) els.notesBrain.click();
     else if (!els.panel.hidden && state.panelExpanded) setPanelExpanded(false);
     else if (!els.panel.hidden) closePanel();
     else if (state.local) clearLocalGraph();
@@ -3881,6 +3918,7 @@ function onKeyDown(event) {
   }
   if (typing || state.launching || !state.graph) return;
 
+  if (event.key === ' ' && event.target.closest('button, a, [role="tab"]')) return;
   if (event.key === '?') {
     event.preventDefault();
     openShortcutsModal();
@@ -3942,45 +3980,80 @@ function resetCamera() {
 
 /* ---------- note panel + history ---------- */
 
-function pushHistory(id) {
-  const { items } = state.history;
-  if (items[state.history.index] === id) return;
-  items.length = state.history.index + 1;
-  items.push(id);
-  state.history.index = items.length - 1;
-  if (items.length > 80) {
-    items.shift();
-    state.history.index -= 1;
+function currentEntry() {
+  const entry = state.history.items[state.history.index];
+  return entry?.id === state.detail?.id ? entry : null;
+}
+
+function rememberReadingPosition() {
+  const entry = currentEntry();
+  if (!entry) return;
+  const studio = state.mode === 'notes';
+  const viewer = studio ? state.studio.pdfController : state.panelPdfController;
+  if (viewer?.currentPage) entry.page = viewer.currentPage;
+  if (studio) {
+    entry.studioScroll = els.notesCanvas.scrollTop;
+  } else if (!els.panel.hidden) {
+    entry.scroll = els.panelBody.scrollTop;
+    entry.tab = els.panelBody.querySelector('[data-conn-tab][aria-selected="true"]')?.dataset.connTab;
   }
-  syncHistory();
+}
+
+function restorePanelPosition(entry) {
+  if (entry?.tab) els.panelBody.querySelector(`[data-conn-tab="${entry.tab}"]`)?.click();
+  els.panelBody.scrollTop = entry?.scroll || 0;
+  if (!tour.active && els.settings.hidden && !state.palette.open) {
+    const target = entry?.scroll
+      ? els.panelBody
+      : els.panelBody.querySelector('.note-title');
+    target?.focus({ preventScroll: true });
+  }
+}
+
+function pushHistory(id, page) {
+  const history = state.history;
+  const current = history.items[history.index];
+  if (current?.id === id && current.page === page) return;
+  history.items.length = history.index + 1;
+  history.items.push({ id, page });
+  if (history.items.length > 80) history.items.shift();
+  history.index = history.items.length - 1;
 }
 
 function syncHistory() {
-  if (!els.panelBack) return;
-  els.panelBack.disabled = state.history.index <= 0;
-  els.panelForward.disabled = state.history.index >= state.history.items.length - 1;
+  const { items, index } = state.history;
+  for (const [button, step, name, shortcut] of [
+    [els.panelBack, -1, 'Back', '['], [els.panelForward, 1, 'Forward', ']'],
+    [els.notesBack, -1, 'Back', '['],
+  ]) {
+    const next = items[index + step];
+    const title = next && state.graph?.nodes[nodeIndex(next.id)]?.title;
+    const label = title ? `${name} to ${title}` : name;
+    button.disabled = !next;
+    if (button === els.notesBack) button.hidden = !next;
+    button.title = `${label} (${key(shortcut)})`;
+    button.setAttribute('aria-label', label);
+  }
 }
 
 function goBack() {
-  if (state.history.index <= 0) return;
-  state.history.index -= 1;
-  openHistoryEntry();
+  openHistoryEntry(state.history.index - 1);
 }
 
 function goForward() {
-  if (state.history.index >= state.history.items.length - 1) return;
-  state.history.index += 1;
-  openHistoryEntry();
+  openHistoryEntry(state.history.index + 1);
 }
 
-async function openHistoryEntry() {
-  const id = state.history.items[state.history.index];
-  const index = nodeIndex(id);
+function openHistoryEntry(position) {
+  const entry = state.history.items[position];
+  if (!entry) return;
+  const index = nodeIndex(entry.id);
   if (index < 0) {
-    syncHistory();
+    ui.toast('That note is no longer in this vault');
     return;
   }
-  await openNote(index, { record: false });
+  // Commit the cursor only once the save and the next read both succeed.
+  openNote(index, { record: false, position });
 }
 
 // A page opened, then quickly replaced, must not be overwritten by the slower
@@ -3999,22 +4072,35 @@ function hasUnsavedEdits(noteId) {
   return state.mode === 'notes' && state.studio.dirty;
 }
 
-async function openNote(index, { record = true, reveal = true } = {}) {
+async function openNote(index, { record = true, reveal = true, position = null, page = null } = {}) {
   const node = state.graph.nodes[index];
   if (!node) return;
   const token = ++openToken;
   if (hasUnsavedEdits(node.id)) return;
   if (state.studio.dirty && !(await saveStudioDraft({ quiet: false }))) return;
   if (token !== openToken) return;
-  const detail = await getDetail(node);
+  const loading = setTimeout(() => {
+    if (token === openToken) ui.toast(`Opening ${node.title}…`, 1000);
+  }, 350);
+  const detail = await getDetail(node).finally(() => clearTimeout(loading));
   // Keep the current selection and draft if edits began during the fetch.
   if (!detail || token !== openToken || state.studio.dirty || hasUnsavedEdits(detail.id)) return;
-  const wasLocal = Boolean(state.local);
+  index = nodeIndex(node.id);
+  if (index < 0) return;
+  rememberReadingPosition();
+  if (els.panel.hidden && state.mode !== 'notes') {
+    state.readerOrigin = document.activeElement;
+  }
   state.selected = index;
-  if (wasLocal) showLocalGraph(index);
+  if (state.local && state.mode !== 'notes') showLocalGraph(index);
+  else if (state.mode === 'brain') syncSelectedLabel();
+  state.hover = null;
+  ui.hideTooltip();
   if (state.renderer) state.renderer.setFocus(index);
   if (state.atlas) state.atlas.setFocus(index);
-  if (record) pushHistory(node.id);
+  if (record) pushHistory(node.id, page);
+  if (position !== null) state.history.index = position;
+  if (state.mode === 'notes') syncHistory();
   recordRecentNote(node.id);
   ensureTabInStudio(node.id, true);
   state.detail = detail;
@@ -4031,8 +4117,13 @@ async function openNote(index, { record = true, reveal = true } = {}) {
       state.studio.mobileReading = true;
     }
     renderNotesStudio();
+    els.notesCanvas.scrollTop = currentEntry()?.studioScroll || 0;
+    if (!tour.active && els.settings.hidden && !state.palette.open && !isTyping()) {
+      els.notesCanvas.focus({ preventScroll: true });
+    }
   } else {
     renderPanel(detail);
+    restorePanelPosition(currentEntry());
   }
 }
 
@@ -4040,7 +4131,9 @@ async function getDetail(node) {
   if (state.live) {
     if (state.cache.has(node.id)) return enrichDetail(state.cache.get(node.id));
     try {
+      const graph = state.graph;
       const detail = await api.fetchNote(node.id, state.vaultId);
+      if (graph !== state.graph) return null;
       state.cache.set(node.id, detail);
       return enrichDetail(detail);
     } catch (error) {
@@ -4157,26 +4250,21 @@ function localDetail(node) {
 }
 
 function relatedFromGraph(id) {
-  const index = state.graph.nodes.findIndex((node) => node.id === id);
-  if (index < 0) return [];
-  const neighbours = new Map();
-  for (const edge of state.graph.edges) {
-    if (!neighbours.has(edge.source)) neighbours.set(edge.source, new Set());
-    if (!neighbours.has(edge.target)) neighbours.set(edge.target, new Set());
-    neighbours.get(edge.source).add(edge.target);
-    neighbours.get(edge.target).add(edge.source);
+  const index = nodeIndex(id);
+  const neighbours = state.renderer?.neighbors || [];
+  const base = new Set(neighbours[index]);
+  const shared = new Map();
+  for (const via of base) {
+    for (const other of new Set(neighbours[via])) {
+      if (other !== index) shared.set(other, (shared.get(other) || 0) + 1);
+    }
   }
-  const base = neighbours.get(index) || new Set();
-  const scored = [];
-  for (const [candidate, other] of neighbours) {
-    if (candidate === index) continue;
-    let intersection = 0;
-    for (const item of base) if (other.has(item)) intersection += 1;
-    const union = base.size + other.size - intersection;
-    if (union > 0) scored.push({ candidate, score: intersection / union });
-  }
-  return scored
-    .sort((a, b) => b.score - a.score)
+  return [...shared]
+    .map(([candidate, count]) => ({
+      candidate,
+      score: count / (base.size + new Set(neighbours[candidate]).size - count),
+    }))
+    .sort((a, b) => b.score - a.score || a.candidate - b.candidate)
     .slice(0, 6)
     .map(({ candidate }) => {
       const node = state.graph.nodes[candidate];
@@ -4297,8 +4385,7 @@ function cleanupPanelPdf() {
 function mountPanelPdf(detail, host) {
   cleanupPanelPdf();
   if (!host) return;
-  const pending = state.pendingPdfPage?.id === detail.id ? state.pendingPdfPage.page : null;
-  if (pending) state.pendingPdfPage = null;
+  const pending = currentEntry()?.page;
   const controller = mountPdfViewer(host, pdfViewerOptions(detail.id));
   state.panelPdfController = controller;
   if (pending) controller.goToPage(pending);
@@ -4310,23 +4397,10 @@ function mountStudioPdf(detail, host) {
     state.studio.pdfController = null;
   }
   if (!host) return;
-  const pending = state.pendingPdfPage?.id === detail.id ? state.pendingPdfPage.page : null;
-  if (pending) state.pendingPdfPage = null;
+  const pending = currentEntry()?.page;
   const controller = mountPdfViewer(host, pdfViewerOptions(detail.id));
   state.studio.pdfController = controller;
   if (pending) controller.goToPage(pending);
-}
-
-async function openPdfSource(pdfId, page = null) {
-  const index = nodeIndex(pdfId);
-  if (index < 0) return;
-  if (page) state.pendingPdfPage = { id: pdfId, page };
-  else if (state.pendingPdfPage?.id !== pdfId) state.pendingPdfPage = null;
-  if (state.mode === 'notes') {
-    await openNoteInStudio(pdfId, { reveal: true });
-    return;
-  }
-  await openNote(index);
 }
 
 function renderPanel(detail, { preserveScroll = null } = {}) {
@@ -4343,13 +4417,10 @@ function renderPanel(detail, { preserveScroll = null } = {}) {
     studioBtn.className = 'btn btn-primary';
     studioBtn.textContent = 'Open in Notes';
     studioBtn.title = 'Open this PDF source in Notes Studio';
-    studioBtn.addEventListener('click', () => {
-      if (isMobileViewport()) state.studio.mobileReading = true;
-      setMode('notes');
-      openNoteInStudio(detail.id, { reveal: true });
-    });
+    studioBtn.addEventListener('click', requestEdit);
     els.panelActions.appendChild(studioBtn);
     mountPanelPdf(detail, els.panelBody.querySelector('#panel-pdf-host'));
+    wirePanelConnections(detail);
     document.querySelectorAll('.folder-note').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.noteId === detail.id);
     });
@@ -4409,13 +4480,27 @@ function renderPanel(detail, { preserveScroll = null } = {}) {
   const status = document.createElement('span');
   status.className = 'panel-status';
   status.id = 'panel-status';
-  status.textContent = state.live ? '' : 'static demo';
+  status.textContent = state.live || localvault.isDeviceGraph(state.graph) ? '' : 'static demo';
   els.panelActions.appendChild(status);
 
   wireProseInteractions(els.panelBody, detail.id);
 
   document.querySelectorAll('.folder-note').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.noteId === detail.id);
+  });
+  wirePanelConnections(detail);
+  renderSidebarTallies();
+}
+
+function wirePanelConnections(detail) {
+  els.panelBody.querySelectorAll('[data-jump-connection]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const tab = els.panelBody.querySelector(`[data-conn-tab="${button.dataset.jumpConnection}"]`);
+      if (!tab) return;
+      tab.click();
+      tab.focus({ preventScroll: true });
+      tab.scrollIntoView({ block: 'start', inline: 'nearest' });
+    });
   });
   els.panelBody.querySelectorAll('[data-note-id]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -4435,31 +4520,41 @@ function renderPanel(detail, { preserveScroll = null } = {}) {
   });
 
   wireConnectionTabs(els.panelBody.querySelector('#note-connections'));
-  renderSidebarTallies();
 }
 
 async function openWikilinkTarget(rawTarget, linkEl = null) {
   const targetStr = String(rawTarget || '');
+  const id = resolveTarget(targetStr);
+  const targetIndex = nodeIndex(id);
+  const pdf = /\.pdf(?:#|$)/i.test(targetStr);
+  if (targetIndex >= 0 && isPdfDetail(state.graph.nodes[targetIndex])) {
+    if (!state.live && !localvault.isDeviceGraph(state.graph)) {
+      ui.toast('Open the original vault to read this PDF');
+      return;
+    }
+    await openNote(targetIndex, { page: pageFromTarget(targetStr) });
+    return;
+  }
+  if (pdf) {
+    ui.toast(`PDF not found in this vault: ${targetStr.split('#')[0]}`);
+    return;
+  }
   if (linkEl?.dataset?.file === 'true') {
-    const [fileName, anchor] = targetStr.split('#');
-    const page = anchor && /^page=(\d+)/i.exec(anchor);
-    const label = page ? `${fileName} (page ${page[1]})` : targetStr;
     if (state.live && state.detail) {
       try {
         await api.revealInFolder(state.detail.id, state.vaultId);
-        ui.toast(`Attachment: ${label} — revealed folder in Explorer`);
+        ui.toast(`Opened the note’s folder for ${targetStr}`);
+        return;
       } catch {
-        ui.toast(`Attachment reference: ${label}`);
+        // Keep the attachment name available when revealing is unsupported.
       }
-    } else {
-      ui.toast(`Attachment reference: ${label}`);
     }
+    ui.toast(`Attachment reference: ${targetStr}`);
     return;
   }
 
   const hashIdx = targetStr.indexOf('#');
   const anchorText = hashIdx >= 0 ? targetStr.slice(hashIdx + 1).trim() : '';
-  const id = resolveTarget(targetStr);
   if (!id) {
     const cleanTitle = (hashIdx >= 0 ? targetStr.slice(0, hashIdx) : targetStr).trim() || targetStr;
     if (isVaultWritable()) {
@@ -4473,28 +4568,33 @@ async function openWikilinkTarget(rawTarget, linkEl = null) {
     return;
   }
 
-  const targetIndex = nodeIndex(id);
-  const targetNode = targetIndex >= 0 ? state.graph.nodes[targetIndex] : null;
-  if (targetNode && isPdfDetail(targetNode)) {
-    const page = pageFromTarget(targetStr) || (anchorText ? pageFromTarget(`#${anchorText}`) : null);
-    await openPdfSource(id, page);
-    return;
-  }
-
   if (state.mode === 'notes') {
     await openNoteInStudio(id, { reveal: true });
-    if (anchorText) {
+    if (anchorText && state.detail?.id === id) {
       jumpToStudioHeading(0, { text: anchorText });
     }
     return;
   }
 
   if (targetIndex >= 0) await openNote(targetIndex);
+  if (anchorText && state.detail?.id === id) {
+    const headings = els.panelBody.querySelectorAll('.prose :is(h1,h2,h3,h4,h5,h6)');
+    const match = [...headings].find((h) => h.textContent.trim().toLowerCase() === anchorText.toLowerCase());
+    if (match) {
+      match.tabIndex = -1;
+      match.focus({ preventScroll: true });
+      match.scrollIntoView({ block: 'start' });
+    }
+  }
 }
 
 function wireProseInteractions(container, noteId) {
   if (!container) return;
   container.querySelectorAll('.wikilink').forEach((link) => {
+    if (/\.pdf(?:#|$)/i.test(link.dataset.target)) {
+      link.classList.add('is-pdf');
+      link.title = `Open PDF · ${link.dataset.target}`;
+    }
     link.addEventListener('click', (event) => {
       event.preventDefault();
       openWikilinkTarget(link.dataset.target || '', link);
@@ -4580,8 +4680,11 @@ function focusDecisionTrail() {
 
 function closePanel() {
   if (els.panel.hidden) return;
+  resetReader();
+}
+
+function resetReader() {
   cleanupPanelPdf();
-  if (state.local) clearLocalGraph({ resetCamera: true, rerender: false });
   openToken += 1;
   setPanelExpanded(false);
   els.panel.hidden = true;
@@ -4589,13 +4692,24 @@ function closePanel() {
   state.selected = null;
   if (state.renderer) state.renderer.setFocus(state.hover);
   if (state.atlas) state.atlas.setFocus(null);
+  if (state.mode === 'brain') syncSelectedLabel();
+  renderSidebarPinned();
+  els.folders.querySelector('.folder-note.is-active')?.classList.remove('is-active');
+  if (!tour.active && els.settings.hidden && !state.palette.open) {
+    const origin = state.readerOrigin;
+    const fallback = els.canvas.hidden ? els.searchButton : els.canvas;
+    if (origin?.isConnected && origin !== document.body) origin.focus({ preventScroll: true });
+    if (document.activeElement !== origin || origin === document.body) fallback.focus({ preventScroll: true });
+  }
+  state.readerOrigin = null;
 }
 
 function requestEdit() {
   if (!state.detail) return;
   if (isMobileViewport()) setStudioMobileReading(true);
   if (state.mode !== 'notes') setMode('notes');
-  state.studio.liveController?.focus();
+  if (state.studio.liveController) state.studio.liveController.focus();
+  else els.notesCanvas.focus({ preventScroll: true });
 }
 
 async function createNote() {
@@ -4825,6 +4939,8 @@ async function openNoteInStudio(noteId, { reveal = true } = {}) {
   await openNote(idx, { reveal });
 }
 
+const titleOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 function filteredStudioNotes() {
   if (!state.graph) return [];
   const pinnedSet = new Set(getPinnedIds());
@@ -4833,7 +4949,7 @@ function filteredStudioNotes() {
   const recentRank = new Map(recentIds.map((id, i) => [id, i]));
   const q = (state.studio.filterQuery || '').trim().toLowerCase();
 
-  let list = state.graph.nodes.filter((node) => {
+  const list = state.graph.nodes.filter((node) => {
     if (state.studio.scope === 'pinned' && !pinnedSet.has(node.id)) return false;
     if (state.studio.scope === 'recent' && !recentSet.has(node.id)) return false;
     if (state.studio.scope === 'folder' && state.studio.folderFilter && node.folder !== state.studio.folderFilter) {
@@ -4850,7 +4966,11 @@ function filteredStudioNotes() {
   });
 
   const sortBy = state.studio.sortBy;
-  list = [...list].sort((a, b) => {
+  // The folder tree uses natural title order instead of recent order.
+  if (state.studio.listView === 'folders' && sortBy === 'recent') {
+    return list.sort((a, b) => titleOrder.compare(a.title, b.title));
+  }
+  return list.sort((a, b) => {
     if (sortBy === 'title') {
       return a.title.localeCompare(b.title);
     }
@@ -4870,11 +4990,6 @@ function filteredStudioNotes() {
     if (dateDiff !== 0) return dateDiff;
     return (b.pagerank || 0) - (a.pagerank || 0);
   });
-
-  return list.map((node) => ({
-    ...node,
-    snippet: node.excerpt || (node.body || '').slice(0, 140),
-  }));
 }
 
 function folderColorMap() {
@@ -4941,10 +5056,7 @@ function renderNotesStudioFeed() {
         state.studio.openFolders.add(path);
       }
     }
-    const ordered = state.studio.sortBy === 'recent'
-      ? [...notes].sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }))
-      : notes;
-    ui.renderNotesStudioTree(els.notesFeed, ordered, {
+    ui.renderNotesStudioTree(els.notesFeed, notes, {
       activeId,
       pinnedSet: new Set(getPinnedIds()),
       openFolders: state.studio.openFolders,
@@ -5210,7 +5322,8 @@ const flushStudioDraft = createDraftWriter(() => state.draft, async (content) =>
   if (state.live && !state.readOnly) {
     const result = await api.saveNote({ id: noteId, content }, state.vaultId);
     state.version = result.version;
-    state.cache.delete(noteId);
+    // A changed link can also change the destination's backlinks.
+    state.cache.clear();
     const fresh = await api.fetchNote(noteId, state.vaultId);
     state.cache.set(noteId, fresh);
     const idx = nodeIndex(noteId);
@@ -5340,6 +5453,7 @@ function wireNotesStudioEvents() {
   if (els.notesFilter) {
     els.notesFilter.addEventListener('input', () => {
       state.studio.filterQuery = els.notesFilter.value;
+      els.notesFeed.scrollTop = 0;
       renderNotesStudioFeed();
     });
   }
